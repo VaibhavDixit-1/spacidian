@@ -1,4 +1,4 @@
-import { App, Command, Notice, FuzzySuggestModal, KeymapContext, MarkdownView, Modal, PluginSettingTab, FuzzyMatch, Platform } from 'obsidian';
+import { App, Command, Notice, FuzzySuggestModal, KeymapContext, MarkdownView, Modal, PluginSettingTab, FuzzyMatch, Platform, setIcon } from 'obsidian';
 
 import { KeyPress, KeymapItem, KeymapCommand, KeymapGroup, KeymapFile } from "src/keys";
 import { addModalTitle, findFileByName, getCommandById, listCommands, openFile } from 'src/obsidian-utils';
@@ -59,34 +59,51 @@ export const DEFAULT_HOTKEYSMODAL_SETTINGS: HotkeysModalSettings = {
 export class HotkeysModal extends Modal {
 	plugin: SpacekeysPlugin;
 	commands: KeymapGroup;
+	// The group this modal was opened at (for group commands feature)
+	rootGroup: KeymapGroup;
 	settings: HotkeysModalSettings;
 
 	suggestionsEl: HTMLElement;
 	statusEl: HTMLElement;
+	lockEl: HTMLElement;
 
 	keySequence: Array<KeyPress>;
+
+	// Runtime lock: when true, modal stays open after executing a command
+	private locked: boolean;
 
 	private isOpen: boolean;
 	private isCollapsed: boolean;
 	private timeoutHandle: number | null = null;
-	// This is already part of Modal but not part of the public API.
 	private dimBackground: boolean;
 
 	private keyboardShowHandler: CapacitorListenerHandle | null = null;
 	private keyboardHideHandler: CapacitorListenerHandle | null = null;
 
-	constructor(plugin: SpacekeysPlugin) {
+	constructor(plugin: SpacekeysPlugin, entryGroup?: KeymapGroup) {
 		super(plugin.app);
 		this.plugin = plugin;
-		this.commands = plugin.keymap;
+		this.rootGroup = entryGroup ?? plugin.keymap;
+		this.commands = this.rootGroup;
 		this.settings = Object.assign({}, DEFAULT_HOTKEYSMODAL_SETTINGS, plugin.settings.modal);
+
+		// Lock is on by default if the entry group has persist:true
+		this.locked = this.rootGroup.persist;
 
 		this.containerEl.addClass('spacekeys-modal-container');
 		this.modalEl.addClass('spacekeys-modal');
 
 		this.modalEl.empty();
 		this.suggestionsEl = this.modalEl.createEl('div', {cls: 'spacekeys-suggestions'});
-		this.statusEl = this.modalEl.createEl('div', {cls: 'spacekeys-modal-status'});
+
+		// Bottom bar: status + lock indicator
+		const barEl = this.modalEl.createEl('div', {cls: 'spacekeys-modal-bar'});
+		this.statusEl = barEl.createEl('div', {cls: 'spacekeys-modal-status'});
+		this.lockEl = barEl.createEl('div', {cls: 'spacekeys-modal-lock'});
+		this.lockEl.setAttribute('aria-label', 'Lock (\\)');
+		this.lockEl.addEventListener('click', () => this.toggleLock());
+		setIcon(this.lockEl, 'lock');
+		this.updateLockIndicator();
 
 		this.isOpen = false;
 		this.setCollapsed(true);
@@ -152,6 +169,18 @@ export class HotkeysModal extends Modal {
 		if (this.settings.showMobileKeyboard && Platform.isAndroidApp) {
 			await window.Capacitor.Plugins.Keyboard?.hide();
 		}
+	}
+
+	/* ----------------------------------------- Lock ------------------------------------------ */
+
+	toggleLock() {
+		this.locked = !this.locked;
+		this.updateLockIndicator();
+	}
+
+	private updateLockIndicator() {
+		this.lockEl.toggleClass('spacekeys-lock-active', this.locked);
+		setIcon(this.lockEl, this.locked ? 'lock' : 'lock-open');
 	}
 
 	/* --------------------------------------- Expand/collapse -------------------------------------- */
@@ -236,6 +265,13 @@ export class HotkeysModal extends Modal {
 			return;
 		}
 
+		// Toggle lock
+		if (ctx.key === '\\') {
+			this.toggleLock();
+			evt.preventDefault();
+			return;
+		}
+
 		this.keySequence.push(KeyPress.fromEvent(evt));
 		this.update();
 
@@ -250,15 +286,28 @@ export class HotkeysModal extends Modal {
 
 		// Single command, run it
 		if (item instanceof KeymapCommand) {
+			const shouldPersist = this.locked || item.persist;
 			this.execCommand(item.command_id);
-			this.close()
+			if (shouldPersist) {
+				// Stay in the current group — pop only the last key so the group re-renders
+				this.keySequence.pop();
+				this.update();
+			} else {
+				this.close();
+			}
 			return;
 		}
 
 		// Open file
 		if (item instanceof KeymapFile) {
+			const shouldPersist = this.locked || item.persist;
 			this.openFile(item.file_path);
-			this.close()
+			if (shouldPersist) {
+				this.keySequence.pop();
+				this.update();
+			} else {
+				this.close();
+			}
 			return;
 		}
 
@@ -270,6 +319,12 @@ export class HotkeysModal extends Modal {
 		}
 
 		// Otherwise group
+
+		// Auto-lock if the current group has persist:true
+		if (item instanceof KeymapGroup && item.persist && !this.locked) {
+			this.locked = true;
+			this.updateLockIndicator();
+		}
 
 		// Update status
 		const isEmpty = this.keySequence.length == 0;
@@ -300,17 +355,18 @@ export class HotkeysModal extends Modal {
 	 * Filters out invalid commands (if !this.showInvalid) and sorts.
 	 */
 	getSuggestions(group: KeymapGroup): CommandSuggestion[] {
-
 		const suggestions: CommandSuggestion[] = [];
 
 		for (const child of group.children) {
-			const suggestion = {
-				key: child.key,
-				item: child.item,
-				command: child.item instanceof KeymapCommand ? getCommandById(this.app, child.item.command_id) : null,
-			};
-			if (this.settings.showInvalid || !(child.item instanceof KeymapCommand && suggestion.command === null))
-				suggestions.push(suggestion);
+			const command = child.item instanceof KeymapCommand
+				? getCommandById(this.app, child.item.command_id)
+				: null;
+
+			// Always hide commands that aren't registered on this platform
+			if (child.item instanceof KeymapCommand && command === null)
+				continue;
+
+			suggestions.push({ key: child.key, item: child.item, command });
 		}
 
 		suggestions.sort(this.compareSuggestions.bind(this));
@@ -430,16 +486,7 @@ export class HotkeysModal extends Modal {
 				this.plugin.lastCommand = command;
 
 		} else {
-
-			// Create notice of invalid command ID
-			const id_esc = JSON.stringify(command_id);
-			const frag = document.createDocumentFragment();
-			frag.appendText('Unknown command: ');
-			frag.createEl('code', {text: id_esc});
-
-			new Notice(frag);
-
-			console.error('Invalid command ID: ' + id_esc);
+			console.warn('Spacidian: command not available on this platform:', command_id);
 		}
 	}
 

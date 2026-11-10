@@ -73,6 +73,7 @@ export default class SpacekeysPlugin extends Plugin {
 	settings: SpacekeysSettings;
 	keymap: KeymapGroup;
 	lastCommand: Command | null = null;
+	groupCommandIds: string[] = [];
 	spaceHandler: KeymapEventHandler | null = null;
 	// Event reference for file watcher, used to clean up when unloading the plugin
 	private fileWatcher: EventRef | null = null;
@@ -92,6 +93,7 @@ export default class SpacekeysPlugin extends Plugin {
 
 		// Load default keymap
 		this.keymap = getBuiltinKeymap('default') ?? new KeymapGroup();
+		this.registerGroupCommands();
 
 		await this.loadSettings();
 
@@ -151,6 +153,36 @@ export default class SpacekeysPlugin extends Plugin {
 			name: 'Repeat last command',
 			callback: () => this.repeatLastCommand(),
 		});
+	}
+
+	/**
+	 * Register one Obsidian command per top-level keymap group.
+	 * Called after the keymap is loaded/reloaded.
+	 */
+	registerGroupCommands(): void {
+		// Unregister previously registered group commands
+		for (const id of this.groupCommandIds) {
+			// @ts-expect-error: not-typed
+			this.app.commands.removeCommand(`${this.manifest.id}:${id}`);
+		}
+		this.groupCommandIds = [];
+
+		for (const child of this.keymap.children) {
+			if (!(child.item instanceof KeymapGroup))
+				continue;
+
+			const group = child.item;
+			const keyRepr = child.key.repr();
+			const label = group.description ?? `Group ${keyRepr}`;
+			const id = `group-${keyRepr.toLowerCase().replace(/[^a-z0-9]/g, '-')}-${Math.random().toString(36).slice(2, 6)}`;
+
+			this.addCommand({
+				id,
+				name: label,
+				callback: () => new HotkeysModal(this, group).open(),
+			});
+			this.groupCommandIds.push(id);
+		}
 	}
 
 	async loadSettings() {
@@ -399,6 +431,7 @@ export default class SpacekeysPlugin extends Plugin {
 
 		if (notifySuccess)
 			new Notice('Spacekeys: keymap reloaded');
+		this.registerGroupCommands();
 		return {loaded: true, error: null};
 	}
 
@@ -668,6 +701,33 @@ class SpacekeysSettingTab extends PluginSettingTab {
 					this.plugin.settings.modal.showInvalid = value;
 					await this.plugin.saveSettings();
 				}));
+
+		// CSS variables
+		const details = containerEl.createEl('details');
+		details.createEl('summary', {text: 'CSS variables', cls: 'spacidian-css-summary'});
+		const cssEl = details.createDiv({cls: 'spacidian-css-vars'});
+
+		const cssVar = (name: string, label: string, desc: string) => {
+			new Setting(cssEl)
+				.setName(label)
+				.setDesc(desc)
+				.addText(text => {
+					const current = getComputedStyle(document.body).getPropertyValue(name).trim();
+					text.setPlaceholder(current || name)
+						.setValue(document.body.style.getPropertyValue(name))
+						.onChange(value => {
+							if (value.trim())
+								document.body.style.setProperty(name, value.trim());
+							else
+								document.body.style.removeProperty(name);
+						});
+				});
+		};
+
+		cssVar('--spacekeys-suggestions-column-width', 'Column width', 'Min width of each suggestion column (default: 200px).');
+		cssVar('--spacekeys-suggestion-group-color', 'Group label color', 'Color of group labels (default: var(--text-accent)).');
+		cssVar('--spacekeys-suggestion-command-color', 'Command label color', 'Color of command labels (default: var(--text-normal)).');
+		cssVar('--spacekeys-suggestion-file-color', 'File label color', 'Color of file labels (default: var(--text-normal)).');
 
 		// Experimental
 

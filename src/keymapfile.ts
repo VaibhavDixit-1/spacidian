@@ -272,6 +272,13 @@ export function keymapItemFromYAML(data: YAMLData, path: ParsePath, extend?: Key
 		item.description = data.description || null;
 	}
 
+	// Add persist flag
+	if ("persist" in data) {
+		if (typeof data.persist !== 'boolean')
+			parseError('Expected boolean', path, data.persist, ['persist']);
+		item.persist = data.persist;
+	}
+
 	// TODO: error on extra properties?
 
 	return item;
@@ -292,11 +299,18 @@ function keymapGroupFromYAML(data: YAMLObject, path: ParsePath, extend?: KeymapG
 	if (data.clear !== undefined && typeof data.clear !== 'boolean')
 		parseError('Expected group.clear to be a bool', path, data.clear, ['clear']);
 
+	// Check persist attribute
+	if (data.persist !== undefined && typeof data.persist !== 'boolean')
+		parseError('Expected group.persist to be a bool', path, data.persist, ['persist']);
+
 	// Extend existing
 	if (extend && data.clear !== true)
 		group = extend.copy();
 	else
 		group = new KeymapGroup();
+
+	if (data.persist === true)
+		group.persist = true;
 
 	for (const keyStr in data.items) {
 		const value = data.items[keyStr];

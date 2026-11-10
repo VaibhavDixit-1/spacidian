@@ -198,8 +198,11 @@ export type KeymapItem = KeymapGroup | KeymapCommand | KeymapFile;
  * Reference to a command.
  */
 export class KeymapCommand {
-	constructor(public command_id: string, public description: string | null = null) {
-	}
+	constructor(
+		public command_id: string,
+		public description: string | null = null,
+		public persist: boolean = false,
+	) {}
 }
 
 
@@ -207,8 +210,11 @@ export class KeymapCommand {
  * Reference to a file to be opened.
  */
 export class KeymapFile {
-	constructor(public file_path: string, public description: string | null = null) {
-	}
+	constructor(
+		public file_path: string,
+		public description: string | null = null,
+		public persist: boolean = false,
+	) {}
 }
 
 
@@ -222,10 +228,12 @@ type KeymapWalkCallback = (item: KeymapItem, keys: KeyPress[]) => void;
  */
 export class KeymapGroup {
 	description: string | null;
+	persist: boolean;
 	children: {key: KeyPress, item: KeymapItem}[];
 
-	constructor(description: string | null = null) {
+	constructor(description: string | null = null, persist: boolean = false) {
 		this.description = description;
+		this.persist = persist;
 		this.children = [];
 	}
 
@@ -302,7 +310,7 @@ export class KeymapGroup {
 	 * Create a shallow copy of the group (down to the child KeymapItem's).
 	 */
 	copy(): KeymapGroup {
-		const copy = new KeymapGroup(this.description);
+		const copy = new KeymapGroup(this.description, this.persist);
 		for (const child of this.children)
 			copy.children.push({...child});
 		return copy;

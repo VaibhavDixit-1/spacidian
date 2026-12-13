@@ -3,10 +3,19 @@
 /* ---------------------------------------------------------------------------------------------- */
 
 body {
+	/* Suggestions */
 	--spacekeys-suggestions-column-width: 200px;
+	--spacekeys-suggestion-max-width: none;
 	--spacekeys-suggestion-group-color: var(--text-accent);
 	--spacekeys-suggestion-command-color: var(--text-normal);
 	--spacekeys-suggestion-file-color: var(--text-normal);
+
+	/* Panel */
+	--spacekeys-modal-max-width: var(--dialog-max-width, 80vw);
+	--spacekeys-modal-max-height: var(--dialog-max-height, 85vh);
+	--spacekeys-edge-gap: var(--size-4-4);
+	--spacekeys-anim-duration: 160ms;
+	--spacekeys-key-radius: 3px;
 }
 
 
@@ -23,25 +32,76 @@ body {
 
 
 /* ---------------------------------------------------------------------------------------------- */
+/*                                       Alignment (opt-in)                                       */
+/* ---------------------------------------------------------------------------------------------- */
+
+/*
+ * Set from plugin settings (or a snippet): data-spacekeys-valign / data-spacekeys-halign.
+ * Without them Obsidian positions the modal.
+ */
+.spacekeys-modal-container {
+	&[data-spacekeys-valign], &[data-spacekeys-halign] {
+		box-sizing: border-box;
+		padding: var(--spacekeys-edge-gap);
+		padding-top: max(var(--spacekeys-edge-gap), env(safe-area-inset-top, 0px));
+		padding-bottom: max(var(--spacekeys-edge-gap), env(safe-area-inset-bottom, 0px));
+	}
+
+	&[data-spacekeys-valign="top"] { align-items: flex-start; }
+	&[data-spacekeys-valign="center"] { align-items: center; }
+	&[data-spacekeys-valign="bottom"] { align-items: flex-end; }
+
+	&[data-spacekeys-halign="left"] { justify-content: flex-start; }
+	&[data-spacekeys-halign="center"] { justify-content: center; }
+	&[data-spacekeys-halign="right"] { justify-content: flex-end; }
+
+	.modal-bg {
+		transition: background-color var(--spacekeys-anim-duration) ease;
+	}
+}
+
+
+/* ---------------------------------------------------------------------------------------------- */
 /*                                          Primary modal                                         */
 /* ---------------------------------------------------------------------------------------------- */
 
 .spacekeys-modal {
-	.spacekeys-suggestions {
+	display: flex;
+	flex-direction: column;
+	max-width: var(--spacekeys-modal-max-width);
+	max-height: var(--spacekeys-modal-max-height);
+
+	/* Animates 0fr <-> 1fr, so expanding/collapsing is a smooth height change */
+	.spacekeys-suggestions-wrap {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(var(--spacekeys-suggestions-column-width), 1fr));
+		grid-template-rows: 1fr;
+		flex: 0 1 auto;
+		min-height: 0;
+		transition: grid-template-rows var(--spacekeys-anim-duration) ease;
+	}
+
+	.spacekeys-suggestions {
+		min-height: 0;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		transition: opacity var(--spacekeys-anim-duration) ease;
+
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(var(--spacekeys-suggestions-column-width), 100%), 1fr));
+		align-content: start;
 		gap: 0 var(--size-4-3);
-		margin-bottom: var(--size-4-2);
 
 		.spacekeys-suggestion {
 			display: flex;
 			flex-direction: row;
 			align-items: center;
 			gap: var(--size-4-2);
+			min-width: 0;
+			max-width: var(--spacekeys-suggestion-max-width);
+			min-height: 2rem;
 			padding: var(--size-4-1) var(--size-4-2);
 			border-radius: var(--radius-s);
 			cursor: pointer;
-			min-height: 2rem;
 
 			&:hover, &:active {
 				background-color: var(--background-modifier-hover);
@@ -49,20 +109,11 @@ body {
 
 			.spacekeys-suggestion-key {
 				flex: 0 0 auto;
-
-				kbd {
-					font-size: var(--font-ui-smaller);
-					font-family: var(--font-monospace);
-					color: var(--text-faint);
-					background: transparent;
-					border: none;
-					padding: 0;
-					line-height: 1;
-				}
 			}
 
 			.spacekeys-suggestion-label {
 				flex: 1 1;
+				min-width: 0;
 				white-space: nowrap;
 				overflow: hidden;
 				text-overflow: ellipsis;
@@ -86,30 +137,158 @@ body {
 			&.spacekeys-invalid {
 				opacity: 0.4;
 			}
+
+			/* Search mode rows */
+			&.is-selected {
+				background-color: var(--background-modifier-hover);
+			}
+
+			.spacekeys-suggestion-aux {
+				flex: 0 0 auto;
+				display: flex;
+				align-items: center;
+				gap: var(--size-4-2);
+				margin-left: auto;
+			}
 		}
 	}
 
+	/* One look for every key: leader keys, key trail, native hotkeys. Mono, square-ish. */
+	.spacekeys-suggestion-key kbd,
+	.spacekeys-crumb,
+	.spacekeys-chip {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		box-sizing: border-box;
+		min-width: 1.8em;
+		padding: 0.1em 0.45em;
+		font-family: var(--font-monospace);
+		font-size: var(--font-ui-smaller);
+		font-weight: var(--font-normal);
+		line-height: 1.4;
+		color: var(--text-muted);
+		background-color: var(--background-modifier-hover);
+		border: 1px solid var(--background-modifier-border);
+		border-radius: var(--spacekeys-key-radius);
+		box-shadow: none;
+	}
+
+	/* Leader key sequence: one chip per key */
+	.spacekeys-seq {
+		display: inline-flex;
+		gap: 2px;
+	}
+
+	.spacekeys-chip-leader {
+		color: var(--text-accent);
+	}
+
+	.spacekeys-empty {
+		padding: var(--size-4-2);
+		font-size: var(--font-ui-small);
+		color: var(--text-faint);
+	}
+
 	.spacekeys-modal-bar {
+		flex: 0 0 auto;
 		display: flex;
 		flex-direction: row;
 		align-items: center;
-		gap: var(--size-4-2);
-		border-top: 1px solid var(--background-modifier-border);
+		gap: var(--size-4-1);
+		margin-top: var(--size-4-2);
 		padding-top: var(--size-4-1);
+		border-top: 1px solid var(--background-modifier-border);
+		transition: margin-top var(--spacekeys-anim-duration) ease,
+			border-color var(--spacekeys-anim-duration) ease;
 	}
 
 	.spacekeys-modal-status {
 		flex: 1 1;
+		min-width: 0;
+		min-height: 1.5rem;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
 		font-size: var(--font-ui-small);
 		font-family: var(--font-monospace);
 		color: var(--text-muted);
+
+		.spacekeys-trail-empty {
+			color: var(--text-faint);
+			padding: 0 var(--size-4-2);
+		}
+
+		/* Search mode: input replaces the key trail */
+		.spacekeys-search-icon {
+			flex: 0 0 auto;
+			display: flex;
+			align-items: center;
+			padding: 0 var(--size-4-1) 0 var(--size-4-2);
+			color: var(--text-faint);
+
+			svg {
+				width: 0.9rem;
+				height: 0.9rem;
+			}
+		}
+
+		input.spacekeys-search-input {
+			flex: 1 1;
+			min-width: 0;
+			height: 1.5rem;
+			padding: 0 var(--size-4-2);
+			font-family: var(--font-interface);
+			font-size: var(--font-ui-small);
+			color: var(--text-normal);
+			background: transparent;
+			border: none;
+			box-shadow: none;
+
+			&:focus, &:focus-visible {
+				box-shadow: none;
+			}
+		}
+
+		/* Key trail: every crumb but the last jumps back to that panel */
+		.spacekeys-crumb {
+			&[role="button"] {
+				cursor: pointer;
+
+				&:hover, &:active {
+					background-color: var(--background-modifier-border);
+					color: var(--text-normal);
+				}
+			}
+
+			&.spacekeys-crumb-current {
+				color: var(--text-accent);
+			}
+
+			/* Separator sits outside the crumb's box, so it isn't clickable */
+			& + .spacekeys-crumb {
+				position: relative;
+				margin-left: var(--size-4-3);
+
+				&::before {
+					content: '›';
+					position: absolute;
+					left: calc(-1 * var(--size-4-3));
+					width: var(--size-4-3);
+					text-align: center;
+					color: var(--text-faint);
+					pointer-events: none;
+				}
+			}
+		}
 
 		&.spacekeys-modal-status-empty {
 			color: var(--text-faint);
 		}
 	}
 
-	.spacekeys-modal-lock {
+	/* Bar buttons: lock, keyboard toggle */
+	.spacekeys-modal-btn {
 		flex: 0 0 auto;
 		display: flex;
 		align-items: center;
@@ -120,12 +299,12 @@ body {
 		cursor: pointer;
 		color: var(--text-faint);
 
-		&:hover {
+		&:hover, &:active {
 			background-color: var(--background-modifier-hover);
 			color: var(--text-muted);
 		}
 
-		&.spacekeys-lock-active {
+		&.spacekeys-lock-active, &.spacekeys-btn-active {
 			color: var(--interactive-accent);
 		}
 
@@ -136,6 +315,29 @@ body {
 	}
 }
 
+/* Bigger touch targets on mobile */
+.is-mobile .spacekeys-modal .spacekeys-modal-status {
+	min-height: 2rem;
+}
+
+.is-mobile .spacekeys-modal .spacekeys-crumb {
+	padding: 0.35em 0.7em;
+}
+
+.is-mobile .spacekeys-modal input.spacekeys-search-input {
+	height: 2rem;
+}
+
+.is-mobile .spacekeys-modal .spacekeys-modal-btn {
+	width: 2rem;
+	height: 2rem;
+
+	svg {
+		width: 1rem;
+		height: 1rem;
+	}
+}
+
 
 /* ---------------------------------------------------------------------------------------------- */
 /*                                         Collapsed state                                        */
@@ -143,15 +345,28 @@ body {
 
 .spacekeys-modal-container.spacekeys-modal-collapsed {
 	.modal-bg {
-		background: rgba(0, 0, 0, 0) !important;
+		background-color: transparent !important;
+	}
+
+	.spacekeys-suggestions-wrap {
+		grid-template-rows: 0fr;
 	}
 
 	.spacekeys-suggestions {
-		display: none;
+		overflow: hidden;
+		opacity: 0;
 	}
 
 	.spacekeys-modal-bar {
-		border-top: none;
+		margin-top: 0;
+		border-top-color: transparent;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.spacekeys-modal-container,
+	.spacekeys-modal-container * {
+		transition: none !important;
 	}
 }
 
@@ -164,6 +379,16 @@ input.spacekeys-key-code-generator {
 	width: 100%;
 	font-family: var(--font-monospace);
 	font-size: var(--font-ui-large);
+}
+
+
+/* ---------------------------------------------------------------------------------------------- */
+/*                                          Search mode                                           */
+/* ---------------------------------------------------------------------------------------------- */
+
+/* Same modal as the key panels, but the suggestions are a single-column list */
+.spacekeys-modal-container.spacekeys-search-mode .spacekeys-suggestions {
+	grid-template-columns: 1fr;
 }
 
 

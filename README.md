@@ -1,19 +1,31 @@
-# Spacekeys
+# Spacidian
 
-Spacekeys is a plugin for [Obsidian](https://obsidian.md) that allows you to execute commands based on simple sequences of keypresses, inspired by the [Spacemacs](https://www.spacemacs.org/) Emacs distribution. This allows for accessing most of Obsidian's functionality quickly through the keyboard without needing to assign and memorize dozens of complicated hotkey combinations.
+Spacidian is a plugin for [Obsidian](https://obsidian.md) that lets you run commands with short sequences of keypresses, inspired by the [Spacemacs](https://www.spacemacs.org/) Emacs distribution. One "leader" hotkey (user-assignable, e.g. <kbd>Ctrl</kbd> + <kbd>M</kbd>) is followed by a key sequence for a specific command, e.g. <kbd>i</kbd> <kbd>l</kbd> for **i**nsert → **l**ink.
 
-It works by activating a single "leader" hotkey (user-assignable, for example <kbd>Ctrl</kbd> + <kbd>M</kbd>) followed by the key sequence for a specific command, e.g. <kbd>i</kbd> <kbd>l</kbd> for **i**nsert → **l**ink.
+It is a fork of [Spacekeys](https://github.com/jlumpe/obsidian-spacekeys) by Jared Lumpe (MIT), renamed so it can be installed next to the original.
 
-This has the following advantages over traditional hotkeys:
+Why leader sequences instead of traditional hotkeys:
 
-- Easier to remember: keys are assigned based on simple mnemonics.
-- Easier to learn: activating the leader hotkey displays a menu with all available commands. Similar commands are organized under the same prefix keys, e.g. <kbd>f</kbd> for **F**ile, or <kbd>w</kbd> for **W**indow/**W**orkspace. These are visually displayed as submenus.
-- Allows for assigning a large number of commands without things getting too confusing (most of Obsidian's builtin commands are not assigned a standard hotkey by default, but most are included in Spacekey's default keymap).
+- Easier to remember: keys follow simple mnemonics.
+- Easier to learn: the leader key shows a panel with everything available. Related commands share a prefix key (<kbd>f</kbd> for **F**ile, <kbd>w</kbd> for **W**orkspace) and are shown as submenus.
+- Scales: most of Obsidian's built-in commands have no default hotkey, but most are in the default keymap.
 
-The keymap is customizable and can include any command that can be assigned a traditional hotkey, including those defined by other plugins.
+The keymap is customizable and can include any command that can be assigned a traditional hotkey, including commands from other plugins.
+
+
+## What's different from Spacekeys
+
+- **Command search** built into the panel, showing native hotkeys and leader sequences for every command.
+- **Lock / persist**: keep the panel open after running a command.
+- **One Obsidian command per top-level group**, so any group can get its own hotkey.
+- **Clickable key trail**, **keyboard toggle button** on Android, minimal Obsidian-native styling.
+- **Cross-platform**: commands that don't exist on the current platform are hidden and ignored, so one keymap works on desktop and mobile.
+- Panel alignment, max size and button width are configurable (settings and CSS variables).
 
 
 ## Demo
+
+(Upstream demo; the panel styling has changed since.)
 
 ![Demo](https://raw.githubusercontent.com/jlumpe/obsidian-spacekeys/master/resources/demo.gif)
 
@@ -26,44 +38,58 @@ The keymap is customizable and can include any command that can be assigned a tr
 
 ## Usage
 
-All functionality is accessed through a single "leader" hotkey. This is a standard Obsidian hotkey that you will need to assign yourself (in accordance with Obsidian's plugin guidelines, Spacekeys does not define any hotkeys by default). Navigate to the "Hotkeys" section of Obsidian's settings and use the search function to find the `Spacekeys: Leader` command. A good choice is <kbd>Ctrl</kbd> + <kbd>M</kbd> (which is not bound by default).
+Everything starts from the leader command. Assign a hotkey yourself (plugins shouldn't ship default hotkeys): open Obsidian's "Hotkeys" settings and search for `Spacidian: Leader`. <kbd>Ctrl</kbd> + <kbd>M</kbd> is a good choice.
 
-After activating the leader hotkey you may immediately enter the key sequence for the desired command if you have it memorized. To aid in discovering commands, a pop-up menu is also displayed showing valid initial keys for all defined sequences. Items with a highlighted label represent groups of commands with a common prefix. The rest are single commands.
+After the leader hotkey you can type the sequence right away if you know it. Otherwise a panel shows the valid next keys. Highlighted labels are groups (they lead to another panel), the rest are commands. Click or tap an item instead of typing if you prefer.
 
-In the following screenshot, pressing <kbd>Space</kbd> will immediately execute the "Open command palette" command. Pressing <kbd>t</kbd> will update the menu to display the next possible key for all defined sequences starting with <kbd>t</kbd> (which are all table-related).
+- **Key trail**: the bottom bar shows what you've typed. Click any key in it to jump back to that panel.
+- **Back / close**: <kbd>Backspace</kbd> undoes the last key (and closes when empty, configurable). <kbd>Esc</kbd> closes.
+- **Lock**: press <kbd>\\</kbd> or click the lock icon to keep the panel open after running a command. It stays in the current group, so you can run several commands in a row. Press <kbd>\\</kbd> again to unlock.
+- **Group commands**: every top-level group is also available as its own Obsidian command (named after the group), so you can bind a hotkey straight to, say, the File group.
+- **Android**: a keyboard button in the bar shows/hides the virtual keyboard without closing the panel. The panel opens expanded on mobile; tap items directly if you don't want the keyboard.
 
-![Group vs command](https://raw.githubusercontent.com/jlumpe/obsidian-spacekeys/master/resources/group-vs-command.png)
 
-You can exit the menu by pressing <kbd>Esc</kbd>.
+### Search commands
+
+Run `Spacidian: Search commands` from the command palette or a hotkey, or bind it inside your keymap (it is not bound in the default keymap):
+
+```yaml
+  s: spacidian:search-commands Search commands
+```
+
+From the panel, pressing that key switches the same panel into search mode (no separate window, no delay); running the command directly opens straight into it. The input replaces the key trail and the grid becomes a list of all commands:
+
+- Fuzzy search by name. With an empty query, commands bound in your keymap are listed first.
+- Each row shows the command's native Obsidian hotkeys (muted) and its leader sequences (accent colored).
+- <kbd>↑</kbd>/<kbd>↓</kbd> or <kbd>Ctrl</kbd>+<kbd>N</kbd>/<kbd>P</kbd>/<kbd>J</kbd>/<kbd>K</kbd> to move, <kbd>Enter</kbd> to run, <kbd>Backspace</kbd> on an empty query to go back to the key panels, <kbd>Esc</kbd> to close.
+- Commands that can't run in the current context are listed too; running one does nothing.
 
 
 ### Activate on space
 
-With this setting enabled, space will be used as the leader key in any setting where the user is not currently inserting text (Obsidian will not otherwise allow you to assign space as a standard hotkey). This is mostly intended for use along with Vim keybindings, and will trigger as long as the current Vim mode is not insert mode.
+With this setting enabled, space is the leader key whenever you aren't inserting text (Obsidian doesn't allow assigning space as a normal hotkey). Mostly meant for Vim keybindings; it triggers whenever the Vim mode isn't insert mode.
 
-This is considered an experimental feature, and it is possible that it could interfere with some builtin Obsidian functions or with other plugins. To reduce the likelihood of this happening, you can change the setting from "Enabled" to "Markdown only." This will restrict activation to when a Markdown view is focused (in editing or reading mode).
+It is experimental and may interfere with built-in functions or other plugins. Choose "Markdown only" to restrict it to Markdown views (editing or reading mode).
 
-The feature does not work in the following settings:
+It does not work in:
 
-- Sidebars which bind the space key to another action: file browser and bookmarks (on left), outline and tags (on right).
-- Canvas view (disabled to avoid confict with Space + Drag to pan).
-- Web viewer (disabled to avoid general conflicts with text inputs and other UI elements).
+- Sidebars that bind space to another action: file browser and bookmarks (left), outline and tags (right).
+- Canvas view (space + drag pans).
+- Web viewer.
 
 
 ## Customizing the keymap
 
 ### Source file
 
-Custom keymaps can be defined in a YAML file in your Obsidian vault. Open Obsidian's settings and navigate to "Community Plugins" → "Spacekeys." In the "Spacekeys keymap file" section, set the "Path" field to the location of the config file relative to your vault's root directory (e.g., `_config/spacekeys.yml`). If the file does not yet exist, you can use the "Create file with default contents" button at the top of the settings menu to initialize the file from the default keymap. Then click the "Open file for editing" button (this will open an external editor program if it is a pure YAML file).
+Custom keymaps live in a YAML file in your vault. In Obsidian's settings, under "Community Plugins" → this plugin, set "Path" in the keymap file section to the file's path relative to the vault root (e.g. `_config/spacidian.yml`). If it doesn't exist yet, use the "Create file with default contents" button, then "Open file for editing".
 
-To facilitate editing within Obsidian, you may also use a Markdown file where the YAML is contained within a code block (enclosed by triple backicks). The "Create file with default contents" button will create a file formatted this way if the supplied path has the `.md` extension.
+You can also use a Markdown file with the YAML inside a fenced code block (the create button does this for `.md` paths), which makes editing inside Obsidian easier.
 
-After creating/editing the file, use the "(Re)load keymap from file" button in the settings tab or the `Spacekeys: Reload keymap` command from the command palette. Alternatively, you may enable the "auto reload" setting to automatically reload the keymap file after editing. If your keymap file contains errors, explicitly reloading it using the command or the button in the settings menu will display a detailed error message (automatic reloading on startup or after editing the file will only display a short, unobtrusive notification).
+After editing, use the "(Re)load keymap from file" button or the `Spacidian: Reload keymap` command, or enable "Auto reload". Explicit reloads show a detailed error if the file is invalid; automatic ones only show a short notice.
 
 
 ### Format
-
-The following YAML defines a simple keymap:
 
 ```yaml
 # Root command group
@@ -84,8 +110,7 @@ items:
       d:
         command: app:delete-file
 
-      # Command mapped to "f m"
-      # This uses the short form
+      # Command mapped to "f m", short form
       m: file-explorer:move-file Move file
       # equivalent to long form:
       # m:
@@ -95,26 +120,36 @@ items:
   # Open a specific note with the key sequence "w"
   w:
     file: Folder/My Note
+
+  # A group that keeps the panel open after each command
+  h:
+    description: History
+    persist: true
+    items:
+      b: app:go-back Back
+      f: app:go-forward Forward
 ```
 
-It contains three types of objects:
+Three kinds of objects:
 
-**Command groups** contain an `items` property. The root YAML value is a command group, and additional groups can be used to combine related commands under a common prefix key. The sub-properties of `items` are key code strings (see next section), and their values are commands or more command groups. Command groups can be nested to any level. The `description` property is a string that is displayed in the suggestions menu (not required, but recommended).
+**Command groups** have an `items` property. The root is a group; groups nest to any depth. Keys of `items` are key codes (see below), values are commands, files or groups. `description` is shown in the panel (recommended).
 
-**Commands** contain a `command` property that is the command ID to run (see below). They can also have `description` property, but if omitted Spacekeys will use the default description of the command. You can also use the short form, which is a single string consisting of the command ID optionally followed by a space and the description.
+**Commands** have a `command` property (the command ID). `description` is optional; if omitted the command's own name is used. The short form is one string: the ID, optionally followed by a space and the description.
 
-**Files** contain a `file` property that describes a file in your vault to open (case insensitive). If the name contains slashes it is interpreted as a path from the vault's root, otherwise all folders in the vault will be searched for a file with a matching name. To match a file in the vault's root directory, use a leading slash. File types other than Markdown are supported (`.canvas`, `.base`, etc). The extension is optional for Markdown files, required otherwise. A `description` property is also supported.
+**Files** have a `file` property naming a file in your vault (case insensitive). A name with slashes is a path from the vault root; otherwise all folders are searched. For a file in the root, use a leading slash. Non-Markdown types (`.canvas`, `.base`, ...) are supported; the extension is optional only for Markdown. `description` is also supported.
+
+**`persist: true`** can be set on a command, file or group. That item keeps the panel open after running (a group turns the lock on while you're inside it). The lock key (<kbd>\\</kbd>) can still unlock it.
+
+Important: command IDs include the plugin id. Commands from this plugin are `spacidian:leader`, `spacidian:repeat-last`, `spacidian:search-commands`, and so on. IDs that don't exist on the current platform are silently hidden.
 
 
 ### Key codes
 
-Valid key presses are more or less the same as those that can be assigned as regular hotkeys, and consist of a base key plus modifier keys. You can run the `Spacekeys: Get Key Code` command from the command palette to generate key code strings from key presses and copy them to the clipboard.
+Key presses are mostly the same as regular hotkeys: a base key plus modifiers. Run `Spacidian: Get key code` to generate a key code from a key press.
 
-- Modifier keys are denoted by single letters: `c`ontrol, `s`hift, `a`lt, or `m`eta (windows key or command key on Mac). Where present, these are at the beginning of the key code and followed by a dash.
-- For base keys which correspond to a printable character that changes depending on whether the shift key is held, omit the `s` modifier code and instead use the "shifted" character (e.g. `?` instead of `s-/`). This is a limitation of how key events are reported in Javascript.
-- Codes for non-printable keys are mostly straightforward, e.g `space`, `enter`, `tab`, `backspace`, `pageup`, `left`.
-
-Examples:
+- Modifiers are single letters: `c`ontrol, `s`hift, `a`lt, `m`eta (Windows/Command key), at the start of the code followed by a dash.
+- For printable keys that change with shift, omit `s` and use the shifted character (`?` instead of `s-/`).
+- Non-printable keys are named: `space`, `enter`, `tab`, `backspace`, `pageup`, `left`, ...
 
 | Key Code   | Modifiers                        | Base Key         |
 | ---------- | -------------------------------- | ---------------- |
@@ -124,73 +159,71 @@ Examples:
 | `c-?`      | <kbd>Ctrl</kbd> <kbd>Shift</kbd> | <kbd>/</kbd>     |
 | `sa-enter` | <kbd>Shift</kbd> <kbd>Alt</kbd>  | <kbd>Enter</kbd> |
 
-Some key characters may conflict with YAML syntax. This can be avoided by enclosing the key string in single or double quotes before the colon. For example, `'"': <command or group>` corresponds to <kbd>Shift</kbd> + <kbd>'</kbd>.
+Some characters conflict with YAML syntax; quote the key, e.g. `'"': <command or group>` for <kbd>Shift</kbd> + <kbd>'</kbd>.
 
 
 ### Finding command IDs
 
-The `Spacekeys: Find Command ID` command displays a pop up that allows you to search for commands by name or description. Invoke it either through the command palette or by assigning it a hotkey. Making a selection with <kbd>Enter</kbd> will copy the command ID to the clipboard. Alternatively, you can press <kbd>Ctrl</kbd> + <kbd>Enter</kbd> to insert the ID in the currently open editor tab (useful if you are editing your keymap file in markdown format).
+`Spacidian: Find command ID` lets you search commands by name or description. <kbd>Enter</kbd> copies the ID; <kbd>Ctrl</kbd> + <kbd>Enter</kbd> inserts it into the open editor (handy when editing a Markdown keymap). For browsing commands together with their shortcuts, use search mode above.
 
 
 ### Extending vs replacing the default keymap
 
-In the plugin settings tab, enable the "Spacekeys keymap file: Extend default" toggle to have your custom keymap extend the default keymap instead of replacing it. This can make things simpler if you only want to make a few changes.
+Enable "Extend default" in the settings to extend the built-in keymap instead of replacing it.
 
-- Commands or groups in the file will replace default commands or groups with the same key sequence.
-- The exception is that groups will be merged. Use `clear: true` in a group to omit the contents of the corresponding default group.
-- Using the value `null` removes the corresponding default command or group instead of replacing it.
+- Commands or groups in your file replace defaults with the same key sequence.
+- Groups are merged. Use `clear: true` in a group to drop the default group's contents.
+- The value `null` removes the default command or group.
 
 
-## Additional customization
+## Appearance
 
-### Vim mode leader key
+In settings, "Vertical position" and "Horizontal position" place the panel (top/center/bottom, left/center/right). "Default" leaves placement to Obsidian. The same is available to snippets through attributes on `.spacekeys-modal-container`: `data-spacekeys-valign` and `data-spacekeys-halign`.
 
-(Note: the experimental "activate on space" setting can be enabled to achieve this behavior without needing to install an additional plugin).
+These variables can be set from a [CSS snippet](https://help.obsidian.md/Extending+Obsidian/CSS+snippets) or from the collapsed "CSS variables" block in the settings:
 
-Those using Vim keybindings may want to use a different/additional keybinding depending on the
-current Vim mode. This can be done with the help of the
-[obsidian-vimrc-support](https://github.com/esm7/obsidian-vimrc-support)
-plugin. Add the following lines to your `.vimrc` file to bind the action to the space key in
-normal and visual/select mode:
+| Name                                   | Type   | Default                  | Description                                          |
+| -------------------------------------- | ------ | ------------------------ | ---------------------------------------------------- |
+| `--spacekeys-suggestions-column-width` | Length | `200px`                  | Minimum width of a suggestions column.               |
+| `--spacekeys-suggestion-max-width`     | Length | `none`                   | Max width of one item; longer names get an ellipsis. |
+| `--spacekeys-suggestion-group-color`   | Color  | `var(--text-accent)`     | Text color of groups.                                |
+| `--spacekeys-suggestion-command-color` | Color  | `var(--text-normal)`     | Text color of commands.                              |
+| `--spacekeys-suggestion-file-color`    | Color  | `var(--text-normal)`     | Text color of files.                                 |
+| `--spacekeys-modal-max-width`          | Length | `var(--dialog-max-width)` | Max width of the panel.                             |
+| `--spacekeys-modal-max-height`         | Length | `var(--dialog-max-height)` | Max height of the panel; the list scrolls beyond it. |
+| `--spacekeys-edge-gap`                 | Length | `var(--size-4-4)`        | Gap to the screen edge when a position is set.       |
+| `--spacekeys-anim-duration`            | Time   | `160ms`                  | Expand/collapse animation.                           |
+| `--spacekeys-key-radius`               | Length | `3px`                    | Corner radius of key chips.                          |
+
+
+## Vim mode leader key
+
+(The experimental "Activate on space" setting does this without another plugin.)
+
+With the [obsidian-vimrc-support](https://github.com/esm7/obsidian-vimrc-support) plugin, add this to your `.vimrc` to bind space in normal and visual mode:
 
 ```
-" Spacekeys leader
-exmap spacekeysleader obcommand spacekeys:leader
-nmap <Space> :spacekeysleader<CR>
-vmap <Space> :spacekeysleader<CR>
+" Spacidian leader
+exmap spacidianleader obcommand spacidian:leader
+nmap <Space> :spacidianleader<CR>
+vmap <Space> :spacidianleader<CR>
 ```
 
 
-### Customizing CSS
+## Status
 
-The following variables can be customized through [CSS snippets](https://help.obsidian.md/Extending+Obsidian/CSS+snippets):
-
-| Name                                   | Type   | Default | Description                          |
-| -------------------------------------- | ------ | ------- | ------------------------------------ |
-| `--spacekeys-suggestions-column-width` | Length | `250px` | Maximum width of suggestions column. |
-| `--spacekeys-suggestions-max-height`   | Length | `40%`   | Maximum height of suggestions area.  |
-| `--spacekeys-suggestion-group-color`   | Color  | `var(--text-accent)` | Text color of groups in suggestions area. |
-| `--spacekeys-suggestion-command-color` | Color  | `var(--text-normal)` | Text color of commands in suggestions area. |
-| `--spacekeys-suggestion-file-color`    | Color  | `var(--text-normal)` | Text color of files in suggestions area. |
-
-
-## Roadmap
-
-- [x] Add shortcuts to open specific files.
-- [ ] Better default/example keymap.
-- [x] Use a different modal interface, more similar to Spacemacs.
-  - [x] Bottom of screen, full width with more compact layout (multiple columns).
-  - [x] Short delay until displaying modal. Display current key sequence in status bar.
-- [ ] Alternate context-sensitive keymaps (e.g. when file browser side bar is active).
-- [x] Activate on space without needing vimrc plugin.
+Work in progress, see [TASKS.md](TASKS.md) for open work, [DOCS.md](DOCS.md) for how it's built and [CHANGELOG.md](CHANGELOG.md) for changes.
 
 
 ## Similar plugins
 
-| Plugin                                                                                | Downloads | Last updated |
-| ------------------------------------------------------------------------------------- | --------- | ------------ |
-| [Leader Hotkeys](https://github.com/tgrosinger/leader-hotkeys-obsidian)               | 11,600    | 2y           |
-| [Sequence Hotkeys](https://github.com/moolmanruan/obsidian-sequence-hotkeys)          | 6,200     | 1y           |
-| [Key Sequence Shortcut](https://github.com/anselmwang/obsidian-key-sequence-shortcut) | 4,600     | 3y           |
-| [Chorded hotkeys](https://github.com/ConnorMeyers/obsidian-chorded-hotkeys)           | 4,400     | 1y           |
-| [Hotkeys Chords](https://github.com/trenta3/obsidian-hotkeys-chords)                  | 4,000     | 3y           |
+- [Leader Hotkeys](https://github.com/tgrosinger/leader-hotkeys-obsidian)
+- [Sequence Hotkeys](https://github.com/moolmanruan/obsidian-sequence-hotkeys)
+- [Key Sequence Shortcut](https://github.com/anselmwang/obsidian-key-sequence-shortcut)
+- [Chorded hotkeys](https://github.com/ConnorMeyers/obsidian-chorded-hotkeys)
+- [Hotkeys Chords](https://github.com/trenta3/obsidian-hotkeys-chords)
+
+
+## Credits
+
+Based on [Spacekeys](https://github.com/jlumpe/obsidian-spacekeys) by Jared Lumpe. MIT licensed, see [LICENSE](LICENSE).

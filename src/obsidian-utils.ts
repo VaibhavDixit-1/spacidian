@@ -1,4 +1,4 @@
-import { App, TFile, PaneType, Modal, FileView, WorkspaceLeaf, Workspace, Command, SuggestModal, MarkdownView, Notice, TFolder, Vault, TAbstractFile } from 'obsidian';
+import { App, TFile, PaneType, Modal, FileView, WorkspaceLeaf, Workspace, Command, SuggestModal, MarkdownView, Notice, TFolder, Vault, TAbstractFile, Platform, Hotkey } from 'obsidian';
 import { EditorView } from "@codemirror/view";
 import { getCM } from "@replit/codemirror-vim";
 
@@ -25,6 +25,46 @@ export function getCommandById(app: App, id: string): Command | null {
 export function listCommands(app: App): Command[] {
 	// @ts-expect-error: not-typed
 	return Object.values(app.commands.commands);
+}
+
+
+/**
+ * Get Obsidian's native hotkeys for a command, formatted for display ("Ctrl+Shift+P", "⌘⇧P").
+ * Uses the user's custom hotkeys if set, otherwise the command's defaults.
+ * Undocumented API, so this returns [] if anything goes wrong.
+ */
+export function getCommandHotkeys(app: App, id: string): string[] {
+	try {
+		const hm = (app as any).hotkeyManager;
+		const hotkeys: Hotkey[] = hm.getHotkeys(id) ?? hm.getDefaultHotkeys(id) ?? [];
+		return hotkeys.map(formatHotkey);
+	} catch (e) {
+		return [];
+	}
+}
+
+
+function formatHotkey(hk: Hotkey): string {
+	const mac = Platform.isMacOS || Platform.isIosApp;
+
+	const mods = hk.modifiers.map(m => {
+		switch (m) {
+			case 'Mod': return mac ? '⌘' : 'Ctrl';
+			case 'Ctrl': return mac ? '⌃' : 'Ctrl';
+			case 'Meta': return mac ? '⌘' : 'Win';
+			case 'Alt': return mac ? '⌥' : 'Alt';
+			case 'Shift': return mac ? '⇧' : 'Shift';
+			default: return m;
+		}
+	});
+
+	const special: Record<string, string> = {
+		ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
+		Enter: '↵', Backspace: '⌫', Tab: '⇥', Escape: 'Esc', ' ': 'Space',
+	};
+	const key = special[hk.key] ?? (hk.key.length === 1 ? hk.key.toUpperCase() : hk.key);
+
+	return [...mods, key].join(mac ? '' : '+');
 }
 
 

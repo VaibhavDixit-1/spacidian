@@ -3,6 +3,23 @@
 
 ## Unreleased
 
+- Renamed to Spacidian (id `spacidian`). Keymap entries must use `spacidian:repeat-last` instead of `spacekeys:repeat-last`.
+- New features:
+	- Command search, built into the panel (command `spacidian:search-commands`, bindable in the keymap). Switches in place with no delay. Shows native Obsidian hotkeys and leader key sequences next to each command.
+	- One Obsidian command per top-level keymap group.
+	- Lock (`\` key or lock icon) keeps the panel open after running a command and stays in the current group. YAML `persist: true` on a command or group does the same for that item.
+	- Clickable key trail: click a key to jump back to that panel.
+	- Keyboard toggle button on Android.
+	- Alignment settings (vertical/horizontal) and CSS variables for panel max width/height, button max width (ellipsis), edge gap, animation duration, key radius. Collapsed "CSS variables" block in settings.
+- Changes:
+	- Obsidian now positions and sizes the panel; styling is minimal and theme-native.
+	- Keys (grid, trail, hotkeys) share one mono chip style.
+	- Commands unavailable on the current platform are hidden and silently ignored (no error notice).
+	- On mobile the panel opens expanded and no longer waits for the keyboard.
+- Fixes:
+	- No blank frame when opening; collapsed to expanded is one animated size change.
+	- Panel no longer shrinks while closing.
+
 
 ## 0.5.0
 

@@ -4,7 +4,7 @@ import {
 } from 'obsidian';
 
 import { KeymapGroup } from "src/keys";
-import { HotkeysModal, FindCommandModal, HotkeysModalSettings, DEFAULT_HOTKEYSMODAL_SETTINGS, KeycodeGeneratorModal } from "src/modals";
+import { HotkeysModal, FindCommandModal, HotkeysModalSettings, DEFAULT_HOTKEYSMODAL_SETTINGS, KeycodeGeneratorModal, ModalVAlign, ModalHAlign } from "src/modals";
 import { parseKeymapMD, parseKeymapYAML, KeymapParseError, guessKeymapFileFormat, KeymapFileFormat, makeKeymapMarkdown } from 'src/keymapfile';
 import { ConfirmModal, isInserting, openFile } from 'src/obsidian-utils';
 import { assert, UserError, recursiveDefaults } from 'src/util';
@@ -153,6 +153,12 @@ export default class SpacekeysPlugin extends Plugin {
 			name: 'Repeat last command',
 			callback: () => this.repeatLastCommand(),
 		});
+
+		this.addCommand({
+			id: 'search-commands',
+			name: 'Search commands',
+			callback: () => new HotkeysModal(this, undefined, true).open(),
+		});
 	}
 
 	/**
@@ -160,10 +166,14 @@ export default class SpacekeysPlugin extends Plugin {
 	 * Called after the keymap is loaded/reloaded.
 	 */
 	registerGroupCommands(): void {
-		// Unregister previously registered group commands
+		// Unregister previously registered group commands.
+		// Plugin.removeCommand (public, Obsidian 1.7.2+) takes the id without the plugin prefix.
 		for (const id of this.groupCommandIds) {
-			// @ts-expect-error: not-typed
-			this.app.commands.removeCommand(`${this.manifest.id}:${id}`);
+			const self = this as any;
+			if (typeof self.removeCommand === 'function')
+				self.removeCommand(id);
+			else
+				(this.app as any).commands.removeCommand(`${this.manifest.id}:${id}`);
 		}
 		this.groupCommandIds = [];
 
@@ -174,7 +184,13 @@ export default class SpacekeysPlugin extends Plugin {
 			const group = child.item;
 			const keyRepr = child.key.repr();
 			const label = group.description ?? `Group ${keyRepr}`;
-			const id = `group-${keyRepr.toLowerCase().replace(/[^a-z0-9]/g, '-')}-${Math.random().toString(36).slice(2, 6)}`;
+
+			// Deterministic id: registering the same key again replaces the command instead of
+			// adding a duplicate, even if removal above didn't work.
+			const keyId = Array.from(keyRepr)
+				.map(c => /[a-zA-Z0-9]/.test(c) ? c : '_' + c.codePointAt(0)!.toString(16))
+				.join('');
+			const id = `group-${keyId}`;
 
 			this.addCommand({
 				id,
@@ -219,7 +235,7 @@ export default class SpacekeysPlugin extends Plugin {
 	repeatLastCommand() {
 		if (!this.lastCommand)
 			new Notice('No last command to repeat');
-		else if (this.lastCommand.id === 'spacekeys:repeat-last')
+		else if (this.lastCommand.id === this.manifest.id + ':repeat-last')
 			// This shouldn't happen, should have been checked in HotkeysModal
 			console.warn('Last command was repeat-last!')
 		else
@@ -702,6 +718,28 @@ class SpacekeysSettingTab extends PluginSettingTab {
 					await this.plugin.saveSettings();
 				}));
 
+		new Setting(containerEl)
+			.setName('Vertical position')
+			.setDesc('Where the panel sits on screen. "Default" lets Obsidian decide.')
+			.addDropdown(dd => dd
+				.addOptions({default: 'Default', top: 'Top', center: 'Center', bottom: 'Bottom'})
+				.setValue(this.plugin.settings.modal.valign)
+				.onChange(async (value: string) => {
+					this.plugin.settings.modal.valign = value as ModalVAlign;
+					await this.plugin.saveSettings();
+				}));
+
+		new Setting(containerEl)
+			.setName('Horizontal position')
+			.setDesc('Where the panel sits on screen. "Default" lets Obsidian decide.')
+			.addDropdown(dd => dd
+				.addOptions({default: 'Default', left: 'Left', center: 'Center', right: 'Right'})
+				.setValue(this.plugin.settings.modal.halign)
+				.onChange(async (value: string) => {
+					this.plugin.settings.modal.halign = value as ModalHAlign;
+					await this.plugin.saveSettings();
+				}));
+
 		// CSS variables
 		const details = containerEl.createEl('details');
 		details.createEl('summary', {text: 'CSS variables', cls: 'spacidian-css-summary'});
@@ -728,6 +766,11 @@ class SpacekeysSettingTab extends PluginSettingTab {
 		cssVar('--spacekeys-suggestion-group-color', 'Group label color', 'Color of group labels (default: var(--text-accent)).');
 		cssVar('--spacekeys-suggestion-command-color', 'Command label color', 'Color of command labels (default: var(--text-normal)).');
 		cssVar('--spacekeys-suggestion-file-color', 'File label color', 'Color of file labels (default: var(--text-normal)).');
+		cssVar('--spacekeys-suggestion-max-width', 'Button max width', 'Max width of each button; longer names get an ellipsis (default: none).');
+		cssVar('--spacekeys-modal-max-width', 'Panel max width', 'Max width of the panel (default: Obsidian dialog max width).');
+		cssVar('--spacekeys-modal-max-height', 'Panel max height', 'Max height of the panel; suggestions scroll beyond it (default: Obsidian dialog max height).');
+		cssVar('--spacekeys-edge-gap', 'Edge gap', 'Gap to the screen edge when a position is set (default: var(--size-4-4)).');
+		cssVar('--spacekeys-anim-duration', 'Animation duration', 'Expand/collapse animation (default: 160ms).');
 
 		// Experimental
 

@@ -1,7 +1,7 @@
-import { App, Command, Notice, FuzzySuggestModal, KeymapContext, MarkdownView, Modal, PluginSettingTab, FuzzyMatch, Platform, setIcon } from 'obsidian';
+import { App, Command, Notice, FuzzySuggestModal, KeymapContext, MarkdownView, Modal, PluginSettingTab, FuzzyMatch, Platform, SearchResult, prepareFuzzySearch, renderResults, setIcon } from 'obsidian';
 
 import { KeyPress, KeymapItem, KeymapCommand, KeymapGroup, KeymapFile } from "src/keys";
-import { addModalTitle, findFileByName, getCommandById, listCommands, openFile } from 'src/obsidian-utils';
+import { addModalTitle, findFileByName, getCommandById, getCommandHotkeys, listCommands, openFile } from 'src/obsidian-utils';
 import { unparseKey } from './keymapfile';
 
 import type SpacekeysPlugin from './main';
@@ -24,6 +24,10 @@ interface CommandSuggestion {
 }
 
 
+export type ModalVAlign = 'default' | 'top' | 'center' | 'bottom';
+export type ModalHAlign = 'default' | 'left' | 'center' | 'right';
+
+
 export interface HotkeysModalSettings {
 	// ms after opening before showing suggestions
 	delay: number,
@@ -40,7 +44,10 @@ export interface HotkeysModalSettings {
 	// Dim background while suggestions are open
 	dimBackground: boolean,
 	// Show virtual keyboard on mobile
-	showMobileKeyboard: boolean
+	showMobileKeyboard: boolean,
+	// Panel alignment ('default' = let Obsidian decide)
+	valign: ModalVAlign,
+	halign: ModalHAlign,
 }
 
 
@@ -52,7 +59,9 @@ export const DEFAULT_HOTKEYSMODAL_SETTINGS: HotkeysModalSettings = {
 	backspaceCloses: true,
 	trimDescriptions: true,
 	dimBackground: true,
-	showMobileKeyboard: true
+	showMobileKeyboard: true,
+	valign: 'default',
+	halign: 'default',
 };
 
 
@@ -63,9 +72,11 @@ export class HotkeysModal extends Modal {
 	rootGroup: KeymapGroup;
 	settings: HotkeysModalSettings;
 
+	wrapEl: HTMLElement;
 	suggestionsEl: HTMLElement;
 	statusEl: HTMLElement;
 	lockEl: HTMLElement;
+	kbEl: HTMLElement | null = null;
 
 	keySequence: Array<KeyPress>;
 
@@ -79,8 +90,19 @@ export class HotkeysModal extends Modal {
 
 	private keyboardShowHandler: CapacitorListenerHandle | null = null;
 	private keyboardHideHandler: CapacitorListenerHandle | null = null;
+	private kbVisible = false;
+	// Set when the keyboard is hidden with our own button, so the modal stays open
+	private keepOpenOnHide = false;
 
-	constructor(plugin: SpacekeysPlugin, entryGroup?: KeymapGroup) {
+	// Search mode: the same modal, with the key trail replaced by a search input
+	private searchMode = false;
+	private inputEl: HTMLInputElement | null = null;
+	private allCommands: Command[] = [];
+	private assigned: Record<string, KeyPress[][]> = {};
+	private results: Command[] = [];
+	private selected = 0;
+
+	constructor(plugin: SpacekeysPlugin, entryGroup?: KeymapGroup, startInSearch = false) {
 		super(plugin.app);
 		this.plugin = plugin;
 		this.rootGroup = entryGroup ?? plugin.keymap;
@@ -93,23 +115,45 @@ export class HotkeysModal extends Modal {
 		this.containerEl.addClass('spacekeys-modal-container');
 		this.modalEl.addClass('spacekeys-modal');
 
-		this.modalEl.empty();
-		this.suggestionsEl = this.modalEl.createEl('div', {cls: 'spacekeys-suggestions'});
+		this.keySequence = [];
+		this.isOpen = false;
+		this.dimBackground = this.settings.dimBackground;
 
-		// Bottom bar: status + lock indicator
-		const barEl = this.modalEl.createEl('div', {cls: 'spacekeys-modal-bar'});
-		this.statusEl = barEl.createEl('div', {cls: 'spacekeys-modal-status'});
-		this.lockEl = barEl.createEl('div', {cls: 'spacekeys-modal-lock'});
+		// Alignment hooks for CSS
+		if (this.settings.valign !== 'default')
+			this.containerEl.setAttr('data-spacekeys-valign', this.settings.valign);
+		if (this.settings.halign !== 'default')
+			this.containerEl.setAttr('data-spacekeys-halign', this.settings.halign);
+
+		this.modalEl.empty();
+		this.wrapEl = this.modalEl.createDiv({cls: 'spacekeys-suggestions-wrap'});
+		this.suggestionsEl = this.wrapEl.createDiv({cls: 'spacekeys-suggestions'});
+
+		// Bottom bar: status + buttons
+		const barEl = this.modalEl.createDiv({cls: 'spacekeys-modal-bar'});
+		this.statusEl = barEl.createDiv({cls: 'spacekeys-modal-status'});
+
+		if (this.hasKeyboardToggle()) {
+			this.kbEl = barEl.createDiv({cls: 'spacekeys-modal-btn spacekeys-modal-keyboard'});
+			this.kbEl.setAttribute('aria-label', 'Toggle keyboard');
+			setIcon(this.kbEl, 'keyboard');
+			this.kbEl.addEventListener('click', () => this.toggleKeyboard());
+		}
+
+		this.lockEl = barEl.createDiv({cls: 'spacekeys-modal-btn spacekeys-modal-lock'});
 		this.lockEl.setAttribute('aria-label', 'Lock (\\)');
 		this.lockEl.addEventListener('click', () => this.toggleLock());
 		setIcon(this.lockEl, 'lock');
 		this.updateLockIndicator();
 
-		this.isOpen = false;
-		this.setCollapsed(true);
-		this.dimBackground = this.settings.dimBackground;
-
-		this.keySequence = [];
+		// Render fully before the modal is attached, so there is never an empty frame
+		if (startInSearch) {
+			this.setCollapsed(false);
+			this.enterSearch();
+		} else {
+			this.setCollapsed(true);
+			this.renderGroup(this.commands);
+		}
 
 		this.scope.register(null, null, this.handleKey.bind(this));
 	}
@@ -119,38 +163,15 @@ export class HotkeysModal extends Modal {
 
 		this.isOpen = true;
 
-		this.update();
+		if (this.searchMode)
+			this.inputEl?.focus();
 
-		const expand = () => {
-			if (this.settings.delay <= 0)
-				this.setCollapsed(false);
-			else {
-				this.setExpandTimer();
-			}
-		}
+		// Content was rendered in the constructor. Only start the expand timer if collapsed
+		// (never on mobile: no waiting on the keyboard, suggestions are touch targets).
+		if (this.isCollapsed)
+			this.setExpandTimer();
 
-		const kb = window.Capacitor.Plugins.Keyboard;
-		// We can only programatically trigger keyboard on Android
-		if (this.settings.showMobileKeyboard && Platform.isAndroidApp && kb) {
-			// Only show suggestions when keyboard is ready
-			this.keyboardShowHandler = await kb.addListener("keyboardDidShow", async () => {
-				expand();
-				await this.keyboardShowHandler?.remove();
-				this.keyboardShowHandler = null;
-
-				// If user dismiss keyboard, dismiss our modal too
-				this.keyboardHideHandler = await kb.addListener("keyboardDidHide", async () => {
-					if (this.isOpen) {
-						this.close();
-					}
-					await this.keyboardHideHandler?.remove();
-					this.keyboardHideHandler = null;
-				});
-			});
-			await kb.show();
-		} else {
-			expand();
-		}
+		await this.setupKeyboard();
 	}
 
 	async onClose() {
@@ -158,7 +179,6 @@ export class HotkeysModal extends Modal {
 
 		this.isOpen = false;
 		this.clearExpandTimer();
-		this.setCollapsed(true);
 
 		await this.keyboardShowHandler?.remove();
 		await this.keyboardHideHandler?.remove();
@@ -166,9 +186,79 @@ export class HotkeysModal extends Modal {
 		this.keyboardShowHandler = null;
 		this.keyboardHideHandler = null;
 
-		if (this.settings.showMobileKeyboard && Platform.isAndroidApp) {
-			await window.Capacitor.Plugins.Keyboard?.hide();
+		if (Platform.isAndroidApp && (this.kbVisible || this.settings.showMobileKeyboard))
+			await this.keyboard?.hide();
+	}
+
+	/* --------------------------------------- Keyboard --------------------------------------- */
+
+	private get keyboard() {
+		return window.Capacitor?.Plugins?.Keyboard;
+	}
+
+	private get repeatId(): string {
+		return this.plugin.manifest.id + ':repeat-last';
+	}
+
+	private get searchId(): string {
+		return this.plugin.manifest.id + ':search-commands';
+	}
+
+	/** Collapsing (delayed expand) only makes sense with a physical keyboard. */
+	private canCollapse(): boolean {
+		return this.settings.delay > 0 && !Platform.isMobile;
+	}
+
+	/** Programmatic keyboard control only works in the Android app. */
+	private hasKeyboardToggle(): boolean {
+		return Platform.isAndroidApp && !!this.keyboard;
+	}
+
+	private async setupKeyboard() {
+		const kb = this.keyboard;
+		if (!kb || !Platform.isAndroidApp)
+			return;
+
+		this.keyboardShowHandler = await kb.addListener('keyboardDidShow', () => {
+			this.kbVisible = true;
+			this.updateKeyboardButton();
+		});
+
+		this.keyboardHideHandler = await kb.addListener('keyboardDidHide', () => {
+			this.kbVisible = false;
+			this.updateKeyboardButton();
+
+			// Hidden with our own button: stay open
+			if (this.keepOpenOnHide) {
+				this.keepOpenOnHide = false;
+				return;
+			}
+
+			// Keyboard auto-shown by us, then dismissed by the user: dismiss the modal too
+			if (this.isOpen && this.settings.showMobileKeyboard)
+				this.close();
+		});
+
+		if (this.settings.showMobileKeyboard)
+			await kb.show();
+	}
+
+	async toggleKeyboard() {
+		const kb = this.keyboard;
+		if (!kb)
+			return;
+
+		if (this.kbVisible) {
+			this.keepOpenOnHide = true;
+			window.setTimeout(() => this.keepOpenOnHide = false, 1000);
+			await kb.hide();
+		} else {
+			await kb.show();
 		}
+	}
+
+	private updateKeyboardButton() {
+		this.kbEl?.toggleClass('spacekeys-btn-active', this.kbVisible);
 	}
 
 	/* ----------------------------------------- Lock ------------------------------------------ */
@@ -220,7 +310,7 @@ export class HotkeysModal extends Modal {
 	 * If the delay is disabled, this will remove the collapsed status regardless of argument value.
 	 */
 	private setCollapsed(status: boolean) {
-		status = status && (this.settings.delay > 0);
+		status = status && this.canCollapse();
 		this.isCollapsed = status;
 		this.containerEl.toggleClass('spacekeys-modal-collapsed', status);
 	}
@@ -231,6 +321,11 @@ export class HotkeysModal extends Modal {
 	 * Handle keypress.
 	 */
 	handleKey(evt: KeyboardEvent, ctx: KeymapContext) {
+		if (this.searchMode) {
+			this.handleSearchKey(evt, ctx);
+			return;
+		}
+
 		// Handle special keys to ignore
 		const IGNORED_KEYS = [
 			// Modifiers
@@ -286,6 +381,13 @@ export class HotkeysModal extends Modal {
 
 		// Single command, run it
 		if (item instanceof KeymapCommand) {
+			// Search switches this modal to search mode in place, instead of running a command
+			if (item.command_id === this.searchId) {
+				this.keySequence.pop();
+				this.enterSearch();
+				return;
+			}
+
 			const shouldPersist = this.locked || item.persist;
 			this.execCommand(item.command_id);
 			if (shouldPersist) {
@@ -326,28 +428,58 @@ export class HotkeysModal extends Modal {
 			this.updateLockIndicator();
 		}
 
-		// Update status
+		this.renderGroup(item);
+	}
+
+	/**
+	 * Render status + suggestions for a group.
+	 * Built off-DOM and swapped in one go, so there is no empty frame between updates.
+	 */
+	private renderGroup(group: KeymapGroup) {
 		const isEmpty = this.keySequence.length == 0;
 		this.statusEl.toggleClass('spacekeys-modal-status-empty', isEmpty);
-		this.statusEl.empty();
-		if (this.keySequence.length == 0)
-			this.statusEl.appendText('<waiting on input>');
-		else
-			this.statusEl.appendText(keySeqBasicRepr(this.keySequence));
-
-		// Update suggestions
-		this.suggestionsEl.empty();
+		this.renderTrail();
 
 		// Todo: empty command group
-		const suggestions = this.getSuggestions(item);
-		for (const suggestion of suggestions) {
-			const el = this.suggestionsEl.createEl('div');
+		const frag = document.createDocumentFragment();
+		for (const suggestion of this.getSuggestions(group)) {
+			const el = frag.createEl('div');
 			el.addEventListener('click', () => {
 				this.keySequence.push(suggestion.key);
 				this.update();
 			});
 			this.renderSuggestion(suggestion, el);
 		}
+		this.suggestionsEl.replaceChildren(frag);
+		this.suggestionsEl.scrollTop = 0;
+	}
+
+	/**
+	 * Render the key trail. Every key but the last is clickable and jumps back to that panel.
+	 */
+	private renderTrail() {
+		const frag = document.createDocumentFragment();
+
+		if (this.keySequence.length == 0)
+			frag.createEl('span', {cls: 'spacekeys-trail-empty', text: '<waiting on input>'});
+
+		const last = this.keySequence.length - 1;
+		this.keySequence.forEach((key, i) => {
+			const isLast = i === last;
+			const crumb = frag.createEl('span', {
+				cls: 'spacekeys-crumb' + (isLast ? ' spacekeys-crumb-current' : ''),
+				text: key.repr(true),
+			});
+			if (!isLast) {
+				crumb.setAttr('role', 'button');
+				crumb.addEventListener('click', () => {
+					this.keySequence = this.keySequence.slice(0, i + 1);
+					this.update();
+				});
+			}
+		});
+
+		this.statusEl.replaceChildren(frag);
 	}
 
 	/**
@@ -418,7 +550,7 @@ export class HotkeysModal extends Modal {
 			el.addClass('spacekeys-command');
 
 			if (suggestion.command) {
-				if (suggestion.command.id === 'spacekeys:repeat-last') {
+				if (suggestion.command.id === this.repeatId) {
 					// Custom formatting for repeat last
 					if (this.plugin.lastCommand)
 						// Use description of command to be repeated
@@ -482,7 +614,7 @@ export class HotkeysModal extends Modal {
 			);
 
 			// Record as last command executed
-			if (command.id !== 'spacekeys:repeat-last')
+			if (command.id !== this.repeatId)
 				this.plugin.lastCommand = command;
 
 		} else {
@@ -490,6 +622,164 @@ export class HotkeysModal extends Modal {
 		}
 	}
 
+
+	/* ----------------------------------------- Search ----------------------------------------- */
+
+	/**
+	 * Switch to search mode in place. Same modal, same bar: the input replaces the key trail and
+	 * the suggestions become a list of all commands, so there is no close/open in between.
+	 */
+	private enterSearch() {
+		this.searchMode = true;
+		this.containerEl.addClass('spacekeys-search-mode');
+		this.clearExpandTimer();
+		this.setCollapsed(false);
+
+		if (this.allCommands.length == 0) {
+			this.assigned = this.plugin.keymap.assignedCommands();
+			const hasKeys = (c: Command) => (this.assigned[c.id]?.length ?? 0) > 0;
+
+			// Commands bound in the keymap first, then alphabetical
+			this.allCommands = listCommands(this.app).sort((a, b) =>
+				Number(hasKeys(b)) - Number(hasKeys(a)) || a.name.localeCompare(b.name));
+		}
+
+		const frag = document.createDocumentFragment();
+		const iconEl = frag.createEl('span', {cls: 'spacekeys-search-icon'});
+		setIcon(iconEl, 'search');
+		const input = frag.createEl('input', {
+			type: 'text',
+			cls: 'spacekeys-search-input',
+			attr: {
+				placeholder: 'Search commands...',
+				spellcheck: 'false',
+				autocomplete: 'off',
+				autocapitalize: 'off',
+			},
+		});
+		input.addEventListener('input', () => this.renderSearchResults(input.value));
+		this.inputEl = input;
+
+		this.statusEl.toggleClass('spacekeys-modal-status-empty', false);
+		this.statusEl.replaceChildren(frag);
+
+		this.renderSearchResults('');
+		input.focus();
+	}
+
+	/**
+	 * Back to the key panels, at the key sequence we left.
+	 */
+	private exitSearch() {
+		this.searchMode = false;
+		this.inputEl = null;
+		this.containerEl.removeClass('spacekeys-search-mode');
+		this.update();
+	}
+
+	private handleSearchKey(evt: KeyboardEvent, ctx: KeymapContext) {
+		if (evt.isComposing)
+			return;
+
+		const key = ctx.key ?? evt.key;
+		const ctrl = evt.ctrlKey && !evt.altKey && !evt.metaKey;
+
+		if (key === 'ArrowDown' || (ctrl && (key === 'n' || key === 'j')))
+			this.moveSelection(1);
+		else if (key === 'ArrowUp' || (ctrl && (key === 'p' || key === 'k')))
+			this.moveSelection(-1);
+		else if (key === 'Enter')
+			this.runSelected();
+		else if (key === 'Backspace' && !this.inputEl?.value && this.settings.backspaceReverts)
+			// Empty query: back to the key panels
+			this.exitSearch();
+		else
+			// Everything else is typing, let the input have it
+			return;
+
+		evt.preventDefault();
+	}
+
+	private renderSearchResults(query: string) {
+		const MAX_RESULTS = 100;
+		const q = query.trim();
+
+		let matches: {command: Command, result: SearchResult | null}[];
+		if (q) {
+			const search = prepareFuzzySearch(q);
+			matches = [];
+			for (const command of this.allCommands) {
+				const result = search(command.name);
+				if (result)
+					matches.push({command, result});
+			}
+			matches.sort((a, b) => b.result!.score - a.result!.score);
+		} else {
+			matches = this.allCommands.map(command => ({command, result: null}));
+		}
+		matches = matches.slice(0, MAX_RESULTS);
+
+		this.results = matches.map(m => m.command);
+		this.selected = 0;
+
+		const frag = document.createDocumentFragment();
+
+		matches.forEach(({command, result}, i) => {
+			const el = frag.createEl('div', {cls: 'spacekeys-suggestion spacekeys-command'});
+			el.addEventListener('click', () => {
+				this.selected = i;
+				this.runSelected();
+			});
+
+			const labelEl = el.createEl('span', {cls: 'spacekeys-suggestion-label'});
+			if (result)
+				renderResults(labelEl, command.name, result);
+			else
+				labelEl.setText(command.name);
+
+			// Native hotkeys, then leader key sequences
+			const auxEl = el.createEl('span', {cls: 'spacekeys-suggestion-aux'});
+			for (const hotkey of getCommandHotkeys(this.app, command.id))
+				auxEl.createEl('span', {cls: 'spacekeys-chip', text: hotkey});
+
+			for (const seq of this.assigned[command.id] ?? []) {
+				const seqEl = auxEl.createEl('span', {cls: 'spacekeys-seq'});
+				for (const kp of seq)
+					seqEl.createEl('span', {cls: 'spacekeys-chip spacekeys-chip-leader', text: kp.repr(true)});
+			}
+		});
+
+		if (matches.length == 0)
+			frag.createEl('div', {cls: 'spacekeys-empty', text: 'No matching commands'});
+
+		this.suggestionsEl.replaceChildren(frag);
+		this.suggestionsEl.scrollTop = 0;
+		this.updateSelection();
+	}
+
+	private moveSelection(delta: number) {
+		const n = this.results.length;
+		if (n == 0)
+			return;
+		this.selected = (this.selected + delta + n) % n;
+		this.updateSelection();
+	}
+
+	private updateSelection() {
+		const rows = Array.from(this.suggestionsEl.children) as HTMLElement[];
+		rows.forEach((row, i) => row.toggleClass('is-selected', i === this.selected));
+		rows[this.selected]?.scrollIntoView({block: 'nearest'});
+	}
+
+	private runSelected() {
+		const command = this.results[this.selected];
+		if (!command)
+			return;
+
+		this.execCommand(command.id);
+		if (!this.locked)
+			this.close();
+	}
 
 	/**
 	 * Create notice of invalid/unassigned key sequence.

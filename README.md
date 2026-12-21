@@ -67,9 +67,9 @@ From the panel, pressing that key switches the same panel into search mode (no s
 
 ### Activate on space
 
-With this setting enabled, space is the leader key whenever you aren't inserting text (Obsidian doesn't allow assigning space as a normal hotkey). Mostly meant for Vim keybindings; it triggers whenever the Vim mode isn't insert mode.
+With this setting enabled (under Behavior), space is the leader key whenever you aren't inserting text (Obsidian doesn't allow assigning space as a normal hotkey). Mostly meant for Vim keybindings; it triggers outside insert mode.
 
-It is experimental and may interfere with built-in functions or other plugins. Choose "Markdown only" to restrict it to Markdown views (editing or reading mode).
+Space keeps its usual meaning while a Vim command is unfinished (`r`, `f`, `t`, `d`, a count, ...), while a modal, menu or suggestion popup is open, and on focused inputs and buttons. Choose "Markdown only" to restrict it to Markdown views (editing or reading mode).
 
 It does not work in:
 
@@ -198,7 +198,7 @@ These variables can be set from a [CSS snippet](https://help.obsidian.md/Extendi
 
 ## Vim mode leader key
 
-(The experimental "Activate on space" setting does this without another plugin.)
+(The "Activate on space" setting does this without another plugin.)
 
 With the [obsidian-vimrc-support](https://github.com/esm7/obsidian-vimrc-support) plugin, add this to your `.vimrc` to bind space in normal and visual mode:
 

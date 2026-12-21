@@ -40,6 +40,17 @@ Same modal, switched in place (no second modal, no close/open, no delay).
 - Each row shows native Obsidian hotkeys (muted chips, via `app.hotkeyManager`) then leader sequences (accent chips, one per key).
 - Keys: arrows / `Ctrl+N,P,J,K` move, `Enter` runs, `Backspace` on empty query goes back to key mode, `Esc` closes. Lock is honored after running.
 
+## Activate on space
+
+Space can't be a normal Obsidian hotkey, so `main.ts` registers it on the root scope (`app.scope`). `handleSpace` returns `true` to let the key through, `false` to consume it. `shouldRejectSpace` lets it through when:
+
+- a modal, menu or suggestion popup is open (modal scopes pass unhandled keys to the root scope);
+- the editor is in insert mode, or Vim has an unfinished command (`hasPendingVimInput`, reads codemirror-vim internals and fails soft);
+- an input, button, select or contenteditable has focus;
+- the view is canvas or web viewer.
+
+Sidebar views that bind space themselves win over the root scope.
+
 ## Styling
 
 - Everything under `.spacekeys-modal-container` / `.spacekeys-modal`. Theme variables only; no hardcoded colors.

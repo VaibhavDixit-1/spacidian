@@ -17,6 +17,7 @@
 	- Commands unavailable on the current platform are hidden and silently ignored (no error notice).
 	- On mobile the panel opens expanded and no longer waits for the keyboard.
 - Fixes:
+	- "Activate on space" is no longer experimental (moved under Behavior). It leaves space alone during unfinished Vim commands, held keys, IME input, modals/menus/popups (including this panel), buttons and selects, and checks the right document in popout windows.
 	- No blank frame when opening; collapsed to expanded is one animated size change.
 	- Panel no longer shrinks while closing.
 

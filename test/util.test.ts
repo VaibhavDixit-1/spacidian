@@ -1,4 +1,15 @@
-import { isRegularObject, recursiveDefaults, RecursivePartial, splitFirst } from "src/util";
+import { hasPendingVimInput, isRegularObject, recursiveDefaults, RecursivePartial, splitFirst } from "src/util";
+
+
+describe('hasPendingVimInput', () => {
+	const idle = {inputState: {operator: null, keyBuffer: [], prefixRepeat: [], motionRepeat: []}};
+	test('vim off', () => expect(hasPendingVimInput(null)).toBeFalsy());
+	test('idle', () => expect(hasPendingVimInput(idle)).toBeFalsy());
+	test('literal', () => expect(hasPendingVimInput({...idle, expectLiteralNext: true})).toBeTruthy());
+	test('operator', () => expect(hasPendingVimInput({inputState: {operator: 'delete'}})).toBeTruthy());
+	test('partial', () => expect(hasPendingVimInput({inputState: {keyBuffer: ['g']}})).toBeTruthy());
+	test('count', () => expect(hasPendingVimInput({inputState: {prefixRepeat: ['5']}})).toBeTruthy());
+});
 
 
 describe('isRegularObject', () => {

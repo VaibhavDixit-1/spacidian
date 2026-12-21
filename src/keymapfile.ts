@@ -1,5 +1,5 @@
 import { parseYaml } from "obsidian";
-import { KeyModifiers, KeyPress, KEYCODE_REGEXP, shouldIgnoreShift, KeymapCommand, KeymapGroup, KeymapItem, KeymapFile } from "src/keys";
+import { KeyModifiers, KeyPress, KEYCODE_REGEXP, shouldIgnoreShift, KeymapCommand, KeymapGroup, KeymapItem, KeymapFile, KeymapMacro } from "src/keys";
 import { assert, assertNever, splitFirst } from "src/util";
 
 import KEYMAP_MARKDOWN_HEADER from "include/keymaps/markdown-header.md";
@@ -233,10 +233,11 @@ export function keymapItemFromYAML(data: YAMLData, path: ParsePath, extend?: Key
 	const isCommand = 'command' in data;
 	const isFile = 'file' in data;
 	const isGroup = 'items' in data;
+	const isMacro = 'commands' in data;
 
 	// None or more than one of the unique property names present
-	if ((+isCommand) + (+isFile) + (+isGroup) != 1)
-		parseError('Object must have exactly one of the following properties: "items", "command", or "file"', path, data);
+	if ((+isCommand) + (+isFile) + (+isGroup) + (+isMacro) != 1)
+		parseError('Object must have exactly one of the following properties: "items", "command", "commands", or "file"', path, data);
 
 	// Command
 	if (isCommand) {
@@ -255,6 +256,18 @@ export function keymapItemFromYAML(data: YAMLData, path: ParsePath, extend?: Key
 			parseError('File name cannot be empty', path, data.command, ['file']);
 
 		item = new KeymapFile(data.file);
+
+	// Macro
+	} else if (isMacro) {
+		const commands = data.commands;
+		if (!Array.isArray(commands) || commands.length == 0 || !commands.every(c => typeof c === 'string' && c.trim()))
+			parseError('Expected a non-empty list of command IDs', path, commands, ['commands']);
+
+		const delay = data.delay ?? null;
+		if (delay !== null && (typeof delay !== 'number' || delay < 0))
+			parseError('Expected a non-negative number', path, delay, ['delay']);
+
+		item = new KeymapMacro((commands as string[]).map(c => c.trim()), null, false, delay as number | null);
 
 	// Group
 	} else if (isGroup) {

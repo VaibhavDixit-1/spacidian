@@ -6,6 +6,7 @@ Grouped by certainty. Move items up/out as they get decided or done.
 
 The assistant has not run the build. First step in any new session: `npm run build`, fix type errors, then test in the vault (desktop and Android).
 
+- [ ] Activate on space (`npm test`, then vault): normal/visual mode opens panel; `r `, `f `, `d `, `5 ` stay Vim's; insert mode, `/` and `:` prompts, settings, command palette, properties, table cells type normally; popout window; vimrc without its own `<Space>` map.
 - [ ] Type-check: `Hotkey`/`SearchResult` imports, `window.Capacitor?.Plugins?.Keyboard`, `replaceChildren` on fragments.
 - [ ] In-place search mode: switching from key mode, opening directly from the command, Backspace back, arrows/Enter, lock behavior.
 - [ ] Native hotkeys shown in search (`app.hotkeyManager`), custom vs default, Mac/Windows formatting.

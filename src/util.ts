@@ -102,6 +102,31 @@ export function recursiveDefaults<T extends object>(values: RecursivePartial<T>,
 
 
 /* ---------------------------------------------------------------------------------------------- */
+/*                                               Vim                                              */
+/* ---------------------------------------------------------------------------------------------- */
+
+/**
+ * Check if Vim is part way through a command, so the next key (space included) belongs to it:
+ * after `r`, `f`, `t`, `d`, `"`, a count, etc.
+ * Takes `cm.state.vim` of codemirror-vim, which is internal, so every field is optional.
+ */
+export function hasPendingVimInput(vim: any): boolean {
+	if (!vim)
+		return false;
+
+	const input = vim.inputState;
+
+	return !!(
+		vim.expectLiteralNext ||
+		input?.operator ||
+		input?.keyBuffer?.length ||
+		input?.prefixRepeat?.length ||
+		input?.motionRepeat?.length
+	);
+}
+
+
+/* ---------------------------------------------------------------------------------------------- */
 /*                                             Strings                                            */
 /* ---------------------------------------------------------------------------------------------- */
 

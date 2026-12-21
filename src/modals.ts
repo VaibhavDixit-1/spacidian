@@ -1,6 +1,6 @@
 import { App, Command, Notice, FuzzySuggestModal, KeymapContext, MarkdownView, Modal, PluginSettingTab, FuzzyMatch, Platform, SearchResult, prepareFuzzySearch, renderResults, setIcon } from 'obsidian';
 
-import { KeyPress, KeymapItem, KeymapCommand, KeymapGroup, KeymapFile } from "src/keys";
+import { KeyPress, KeymapItem, KeymapCommand, KeymapGroup, KeymapFile, KeymapMacro } from "src/keys";
 import { addModalTitle, findFileByName, getCommandById, getCommandHotkeys, listCommands, openFile } from 'src/obsidian-utils';
 import { unparseKey } from './keymapfile';
 
@@ -379,17 +379,19 @@ export class HotkeysModal extends Modal {
 	update() {
 		const item = this.commands.find(this.keySequence);
 
-		// Single command, run it
-		if (item instanceof KeymapCommand) {
+		// Single command or macro, run it. A macro runs through its own registered command.
+		if (item instanceof KeymapCommand || item instanceof KeymapMacro) {
+			const commandId = item instanceof KeymapCommand ? item.command_id : this.plugin.macroIds.get(item) ?? '';
+
 			// Search switches this modal to search mode in place, instead of running a command
-			if (item.command_id === this.searchId) {
+			if (commandId === this.searchId) {
 				this.keySequence.pop();
 				this.enterSearch();
 				return;
 			}
 
 			const shouldPersist = this.locked || item.persist;
-			this.execCommand(item.command_id);
+			this.execCommand(commandId);
 			if (shouldPersist) {
 				// Stay in the current group — pop only the last key so the group re-renders
 				this.keySequence.pop();
@@ -497,6 +499,8 @@ export class HotkeysModal extends Modal {
 			// Always hide commands that aren't registered on this platform
 			if (child.item instanceof KeymapCommand && command === null)
 				continue;
+			if (child.item instanceof KeymapMacro && !child.item.command_ids.every(id => getCommandById(this.app, id)))
+				continue;
 
 			suggestions.push({ key: child.key, item: child.item, command });
 		}
@@ -568,6 +572,10 @@ export class HotkeysModal extends Modal {
 				description ??= suggestion.item.command_id;
 			}
 
+		} else if (suggestion.item instanceof KeymapMacro) {
+			el.addClass('spacekeys-command');
+			description ??= `Macro (${suggestion.item.command_ids.length} steps)`;
+
 		} else if (suggestion.item instanceof KeymapFile) {
 			// File reference
 			el.addClass('spacekeys-file');
@@ -636,7 +644,7 @@ export class HotkeysModal extends Modal {
 		this.setCollapsed(false);
 
 		if (this.allCommands.length == 0) {
-			this.assigned = this.plugin.keymap.assignedCommands();
+			this.assigned = this.plugin.keymap.assignedCommands(m => this.plugin.macroIds.get(m));
 			const hasKeys = (c: Command) => (this.assigned[c.id]?.length ?? 0) > 0;
 
 			// Commands bound in the keymap first, then alphabetical

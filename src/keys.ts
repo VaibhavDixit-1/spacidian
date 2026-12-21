@@ -191,7 +191,7 @@ export class KeyPress {
 /* ---------------------------------------------------------------------------------------------- */
 
 
-export type KeymapItem = KeymapGroup | KeymapCommand | KeymapFile;
+export type KeymapItem = KeymapGroup | KeymapCommand | KeymapFile | KeymapMacro;
 
 
 /**
@@ -214,6 +214,20 @@ export class KeymapFile {
 		public file_path: string,
 		public description: string | null = null,
 		public persist: boolean = false,
+	) {}
+}
+
+
+/**
+ * Several commands run one after another.
+ */
+export class KeymapMacro {
+	constructor(
+		public command_ids: string[],
+		public description: string | null = null,
+		public persist: boolean = false,
+		// ms between steps, null for the default
+		public delay: number | null = null,
 	) {}
 }
 
@@ -342,12 +356,15 @@ export class KeymapGroup {
 	 * @returns Mapping from command IDs to arrays of key sequences (a given command may have more
 	 *          than one corresponding key sequence).
 	 */
-	assignedCommands(): Record<string, KeyPress[][]> {
+	assignedCommands(macroId?: (macro: KeymapMacro) => string | undefined): Record<string, KeyPress[][]> {
 		const map: Record<string, KeyPress[][]> = {};
 
 		this.walk((item, keys) => {
-			if (item instanceof KeymapCommand)
-				(map[item.command_id] ??= []).push(keys);
+			const id = item instanceof KeymapCommand ? item.command_id
+				: item instanceof KeymapMacro ? macroId?.(item)
+				: undefined;
+			if (id)
+				(map[id] ??= []).push(keys);
 		});
 
 		return map;

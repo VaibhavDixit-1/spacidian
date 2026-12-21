@@ -340,9 +340,16 @@ export function isInserting(view: MarkdownView): boolean {
 	if (!view.editor.hasFocus())
 		return false;
 
+	return getVimState(view)?.insertMode ?? true;
+}
+
+
+/**
+ * Vim state of the view's editor, or null if Vim mode is off. Internal API.
+ */
+export function getVimState(view: MarkdownView): any {
 	// @ts-expect-error: not-typed
 	const ev = view.editor.cm as EditorView;
 
-	const cm = getCM(ev);
-	return cm?.state.vim?.insertMode ?? true;
+	return getCM(ev)?.state.vim ?? null;
 }

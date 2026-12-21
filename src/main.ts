@@ -3,11 +3,11 @@ import {
 	KeymapContext, KeymapEventHandler, MarkdownView, debounce, EventRef, Command
 } from 'obsidian';
 
-import { KeymapGroup } from "src/keys";
+import { KeymapGroup, KeymapMacro, KeyPress } from "src/keys";
 import { HotkeysModal, FindCommandModal, HotkeysModalSettings, DEFAULT_HOTKEYSMODAL_SETTINGS, KeycodeGeneratorModal, ModalVAlign, ModalHAlign } from "src/modals";
 import { parseKeymapMD, parseKeymapYAML, KeymapParseError, guessKeymapFileFormat, KeymapFileFormat, makeKeymapMarkdown } from 'src/keymapfile';
-import { ConfirmModal, isInserting, openFile } from 'src/obsidian-utils';
-import { assert, UserError, recursiveDefaults } from 'src/util';
+import { ConfirmModal, getCommandById, getVimState, isInserting, openFile } from 'src/obsidian-utils';
+import { assert, UserError, recursiveDefaults, hasPendingVimInput } from 'src/util';
 import { INCLUDED_KEYMAPS_YAML } from 'src/include';
 import { debug_log } from 'src/debug';
 
@@ -69,11 +69,25 @@ function getBuiltinKeymap(name: string): KeymapGroup | null {
 }
 
 
+/**
+ * Deterministic command id suffix for a key sequence: registering the same keys again replaces the
+ * command instead of adding a duplicate, even if removal didn't work.
+ */
+function keysId(keys: KeyPress[]): string {
+	return Array.from(keys.map(k => k.repr()).join(' '))
+		.map(c => /[a-zA-Z0-9]/.test(c) ? c : '_' + c.codePointAt(0)!.toString(16))
+		.join('');
+}
+
+
 export default class SpacekeysPlugin extends Plugin {
 	settings: SpacekeysSettings;
 	keymap: KeymapGroup;
 	lastCommand: Command | null = null;
 	groupCommandIds: string[] = [];
+	// Full command id of each macro in the current keymap
+	macroIds = new Map<KeymapMacro, string>();
+	private macroRunning = false;
 	spaceHandler: KeymapEventHandler | null = null;
 	// Event reference for file watcher, used to clean up when unloading the plugin
 	private fileWatcher: EventRef | null = null;
@@ -162,11 +176,11 @@ export default class SpacekeysPlugin extends Plugin {
 	}
 
 	/**
-	 * Register one Obsidian command per top-level keymap group.
+	 * Register one Obsidian command per top-level keymap group and per macro.
 	 * Called after the keymap is loaded/reloaded.
 	 */
 	registerGroupCommands(): void {
-		// Unregister previously registered group commands.
+		// Unregister previously registered commands.
 		// Plugin.removeCommand (public, Obsidian 1.7.2+) takes the id without the plugin prefix.
 		for (const id of this.groupCommandIds) {
 			const self = this as any;
@@ -185,12 +199,8 @@ export default class SpacekeysPlugin extends Plugin {
 			const keyRepr = child.key.repr();
 			const label = group.description ?? `Group ${keyRepr}`;
 
-			// Deterministic id: registering the same key again replaces the command instead of
-			// adding a duplicate, even if removal above didn't work.
-			const keyId = Array.from(keyRepr)
-				.map(c => /[a-zA-Z0-9]/.test(c) ? c : '_' + c.codePointAt(0)!.toString(16))
-				.join('');
-			const id = `group-${keyId}`;
+			// Deterministic id, see keysId()
+			const id = `group-${keysId([child.key])}`;
 
 			this.addCommand({
 				id,
@@ -198,6 +208,57 @@ export default class SpacekeysPlugin extends Plugin {
 				callback: () => new HotkeysModal(this, group).open(),
 			});
 			this.groupCommandIds.push(id);
+		}
+
+		this.macroIds.clear();
+		this.keymap.walk((item, keys) => {
+			if (!(item instanceof KeymapMacro))
+				return;
+
+			const id = `macro-${keysId(keys)}`;
+			this.addCommand({
+				id,
+				name: item.description ?? `Macro ${keys.map(k => k.repr()).join(' ')}`,
+				callback: () => this.runMacro(item),
+			});
+			this.groupCommandIds.push(id);
+			this.macroIds.set(item, `${this.manifest.id}:${id}`);
+		});
+	}
+
+	/**
+	 * Run a macro's commands in order, stopping at the first one that can't run.
+	 */
+	async runMacro(macro: KeymapMacro): Promise<void> {
+		// Also stops a macro that includes itself
+		if (this.macroRunning) {
+			new Notice('A macro is already running');
+			return;
+		}
+
+		// Check everything first, so a macro never runs only partly on another platform
+		const commands = macro.command_ids.map(id => getCommandById(this.app, id));
+		const missing = macro.command_ids.filter((_, i) => !commands[i]);
+		if (missing.length) {
+			new Notice('Macro not run, unavailable: ' + missing.join(', '));
+			return;
+		}
+
+		const delay = macro.delay ?? this.settings.modal.execDelay;
+		this.macroRunning = true;
+		try {
+			for (const [i, command] of commands.entries()) {
+				if (i > 0)
+					await new Promise(resolve => window.setTimeout(resolve, delay));
+
+				// @ts-expect-error: not-typed
+				if (this.app.commands.executeCommand(command) === false) {
+					new Notice('Macro stopped at: ' + command!.name);
+					break;
+				}
+			}
+		} finally {
+			this.macroRunning = false;
 		}
 	}
 
@@ -244,7 +305,7 @@ export default class SpacekeysPlugin extends Plugin {
 	}
 
 	/**
-	 * Check if experimental activate-on-space behavior is enabled in config.
+	 * Check if activate-on-space behavior is enabled in config.
 	 */
 	isActivateOnSpaceEnabled() : boolean {
 		// Explicit check of positive values in case the option wasn't loaded correctly
@@ -257,8 +318,7 @@ export default class SpacekeysPlugin extends Plugin {
 	 */
 	updateSpaceHandler(activate: boolean | null = null) {
 		activate = activate ?? this.isActivateOnSpaceEnabled();
-		// @ts-expect-error: not-typed
-		const scope: Scope = this.app.keymap.getRootScope();
+		const scope: Scope = this.app.scope;
 
 		if (activate) {
 			if (this.spaceHandler === null) {
@@ -282,6 +342,10 @@ export default class SpacekeysPlugin extends Plugin {
 		if (!this.isActivateOnSpaceEnabled())
 			return true;
 
+		// Held key or IME composition
+		if (evt.repeat || evt.isComposing)
+			return true;
+
 		debug_log('handleSpace()');
 
 		const rejected = this.shouldRejectSpace();
@@ -301,6 +365,11 @@ export default class SpacekeysPlugin extends Plugin {
 	 * @returns Reason for rejection (to be logged in debug mode), or null if not rejected.
 	 */
 	shouldRejectSpace(): string | null {
+		// Modal scopes pass unhandled keys on to the root scope, so check for popups explicitly.
+		// This includes our own panel. activeDocument: popout windows have their own document.
+		if (activeDocument.querySelector('.modal-container, .menu, .suggestion-container'))
+			return 'Modal, menu or suggestion popup open';
+
 		const mdview = this.app.workspace.getActiveViewOfType(MarkdownView);
 
 		// Can't use getActiveViewOfType() for several relevant view types as they do not seem to
@@ -313,6 +382,10 @@ export default class SpacekeysPlugin extends Plugin {
 			// Prevent if inserting (focused, and in Vim insert mode if applicable).
 			if (isInserting(mdview))
 				return 'Editor in insert mode';
+
+			// Space is the argument of an unfinished command ("r ", "f ", "d ", "5 ")
+			if (hasPendingVimInput(getVimState(mdview)))
+				return 'Vim command pending';
 
 		} else {
 			debug_log('Editor not focused');
@@ -333,16 +406,16 @@ export default class SpacekeysPlugin extends Plugin {
 
 			// Prevent if a text input element is focused.
 			// This catches case of search sidebar, for example.
-			const focused = document.activeElement?.tagName;
-			if (focused == 'INPUT' || focused == 'TEXTAREA')
-				return 'input/textarea element focused';
+			// Space also presses buttons and opens selects.
+			const focused = activeDocument.activeElement as HTMLElement | null;
+			if (focused && ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(focused.tagName))
+				return 'form element focused';
 
 			// Some additional input elements do not have input tags, but have the contentEditable
 			// attribute. Prevent in this case as well.
 			// (Note that this also applies to the Markdown edit area, but we checked that it's not
 			// currently focused).
-			if (document.activeElement instanceof HTMLElement &&
-					document.activeElement.contentEditable == 'true')
+			if (focused?.isContentEditable)
 				return 'Active element has contenteditable';
 		}
 
@@ -637,6 +710,22 @@ class SpacekeysSettingTab extends PluginSettingTab {
 			.setName('Behavior');
 
 		new Setting(containerEl)
+			.setName('Activate on space')
+			.setDesc('Space opens the panel when you are not typing. With Vim key bindings, that means outside insert mode.')
+			.addDropdown(dropdown => dropdown
+				.addOptions({
+					disabled: 'Disabled',
+					enabled: 'Enabled',
+					markdown_only: 'Markdown only'
+				})
+				.setValue(this.plugin.settings.activateOnSpace)
+				.onChange(async (value: string) => {
+					this.plugin.settings.activateOnSpace = value as SpacekeysSettings['activateOnSpace'];
+					await this.plugin.saveSettings();
+					this.plugin.updateSpaceHandler();
+				}));
+
+		new Setting(containerEl)
 			.setName('Delay')
 			.setDesc('Delay before expanding suggestions modal (milliseconds).')
 			.addText(text => text
@@ -771,30 +860,6 @@ class SpacekeysSettingTab extends PluginSettingTab {
 		cssVar('--spacekeys-modal-max-height', 'Panel max height', 'Max height of the panel; suggestions scroll beyond it (default: Obsidian dialog max height).');
 		cssVar('--spacekeys-edge-gap', 'Edge gap', 'Gap to the screen edge when a position is set (default: var(--size-4-4)).');
 		cssVar('--spacekeys-anim-duration', 'Animation duration', 'Expand/collapse animation (default: 160ms).');
-
-		// Experimental
-
-		new Setting(containerEl)
-			.setHeading()
-			.setName('Experimental')
-			.setDesc('Features in this section may not work correctly.');
-
-		new Setting(containerEl)
-			.setName('Activate on space')
-			.setDesc('Activate when pressing spacebar (when not inserting text).')
-			.addDropdown(dropdown => dropdown
-				.addOptions({
-					disabled: 'Disabled',
-					enabled: 'Enabled',
-					markdown_only: 'Markdown only'
-				})
-				.setValue(this.plugin.settings.activateOnSpace)
-				.onChange(async (value: string) => {
-					// @ts-expect-error
-					this.plugin.settings.activateOnSpace = value;
-					await this.plugin.saveSettings();
-					this.plugin.updateSpaceHandler();
-				}));
 	}
 
 	/**

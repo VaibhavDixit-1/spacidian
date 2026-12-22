@@ -16,6 +16,7 @@
 	- Keys (grid, trail, hotkeys) share one mono chip style.
 	- Commands unavailable on the current platform are hidden and silently ignored (no error notice).
 	- On mobile the panel opens expanded and no longer waits for the keyboard.
+	- Macros: a `commands` list in the keymap runs several commands with one key sequence. Each macro is also an Obsidian command, so it can have a hotkey.
 - Fixes:
 	- "Activate on space" is no longer experimental (moved under Behavior). It leaves space alone during unfinished Vim commands, held keys, IME input, modals/menus/popups (including this panel), buttons and selects, and checks the right document in popout windows.
 	- No blank frame when opening; collapsed to expanded is one animated size change.

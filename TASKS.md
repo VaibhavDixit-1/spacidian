@@ -4,8 +4,9 @@ Grouped by certainty. Move items up/out as they get decided or done.
 
 ## 1. Verify first (implemented, never built or run)
 
-The assistant has not run the build. First step in any new session: `npm run build`, fix type errors, then test in the vault (desktop and Android).
+The assistant has built and tested this in a copy: `tsc`, `jest` (41 pass) and the production bundle succeed. Not yet tried in a real vault (desktop and Android).
 
+- [ ] Macros (vault): `x s`-style macro runs steps in order; palette command works with a hotkey; `repeat-last` repeats it; unknown ID in a step shows notice and runs nothing; macro hidden in the panel then; slow steps work with larger `delay`.
 - [ ] Activate on space (`npm test`, then vault): normal/visual mode opens panel; `r `, `f `, `d `, `5 ` stay Vim's; insert mode, `/` and `:` prompts, settings, command palette, properties, table cells type normally; popout window; vimrc without its own `<Space>` map.
 - [ ] Type-check: `Hotkey`/`SearchResult` imports, `window.Capacitor?.Plugins?.Keyboard`, `replaceChildren` on fragments.
 - [ ] In-place search mode: switching from key mode, opening directly from the command, Backspace back, arrows/Enter, lock behavior.

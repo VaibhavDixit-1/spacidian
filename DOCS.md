@@ -40,6 +40,10 @@ Same modal, switched in place (no second modal, no close/open, no delay).
 - Each row shows native Obsidian hotkeys (muted chips, via `app.hotkeyManager`) then leader sequences (accent chips, one per key).
 - Keys: arrows / `Ctrl+N,P,J,K` move, `Enter` runs, `Backspace` on empty query goes back to key mode, `Esc` closes. Lock is honored after running.
 
+## Macros
+
+`KeymapMacro` (keys.ts) holds `command_ids`, optional `delay`. Parsed from a `commands` list in keymapfile.ts. `registerGroupCommands` (main.ts) registers each macro as an Obsidian command `macro-<encoded keys>` and records its full id in `plugin.macroIds`. The leader panel runs a macro through that command (`execCommand`), so `repeat-last`, search mode and native hotkeys all work. `runMacro` checks that every step exists first, then runs the steps with `delay` between them (default `modal.execDelay`), stopping if `executeCommand` returns false. A `macroRunning` flag blocks overlap and recursion.
+
 ## Activate on space
 
 Space can't be a normal Obsidian hotkey, so `main.ts` registers it on the root scope (`app.scope`). `handleSpace` returns `true` to let the key through, `false` to consume it. `shouldRejectSpace` lets it through when:

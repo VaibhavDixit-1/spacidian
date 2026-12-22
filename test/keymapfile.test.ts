@@ -3,7 +3,7 @@ import { mockObsidian } from "./common";
 mockObsidian();
 
 
-import { KeyPress, KeyModifiers, KeymapGroup, KeymapCommand, KeymapItem, KeymapFile } from "src/keys";
+import { KeyPress, KeyModifiers, KeymapGroup, KeymapCommand, KeymapItem, KeymapFile, KeymapMacro } from "src/keys";
 import { parseKey, keymapItemFromYAML, unparseKey, parseKeymapYAML, parseKeymapMD, makeKeymapMarkdown, KeymapParseError } from "src/keymapfile";
 import { INCLUDED_KEYMAPS_YAML } from 'src/include';
 
@@ -151,6 +151,15 @@ function compareKeymapItems(item1: KeymapItem, item2: KeymapItem, path?: string[
 
 
 describe('Parse keymap item', () => {
+	test('Macro', () => {
+		const item = keymapItemFromYAML({commands: ['a:b', ' c:d '], description: 'desc', delay: 250, persist: true}, []);
+		expect(item).toBeInstanceOf(KeymapMacro);
+		expect(item).toHaveProperty('command_ids', ['a:b', 'c:d']);
+		expect(item).toHaveProperty('description', 'desc');
+		expect(item).toHaveProperty('delay', 250);
+		expect(item).toHaveProperty('persist', true);
+		expect(keymapItemFromYAML({commands: ['a:b']}, [])).toHaveProperty('delay', null);
+	});
 	test('Command short form', () => {
 		const item = keymapItemFromYAML('   foo:bar ', []);
 		checkCommand(item, 'foo:bar', null);
@@ -315,6 +324,15 @@ describe('Parse invalid keymap item', () => {
 	test('Empty command ID', () => {
 		expectParseFailure({command: ''}, /empty/i);
 		expectParseFailure('', /empty/i);
+	});
+	test('Invalid macro', () => {
+		expectParseFailure({commands: []});
+		expectParseFailure({commands: 'a:b'});
+		expectParseFailure({commands: ['a:b', 5]});
+		expectParseFailure({commands: ['a:b', '']});
+		expectParseFailure({commands: ['a:b'], delay: -1});
+		expectParseFailure({commands: ['a:b'], delay: 'x'});
+		expectParseFailure({commands: ['a:b'], command: 'a:b'});
 	});
 	test.todo('Invalid types');
 });

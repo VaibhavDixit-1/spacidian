@@ -18,6 +18,7 @@ The keymap is customizable and can include any command that can be assigned a tr
 - **Command search** built into the panel, showing native hotkeys and leader sequences for every command.
 - **Lock / persist**: keep the panel open after running a command.
 - **One Obsidian command per top-level group**, so any group can get its own hotkey.
+- **Macros**: one key sequence (or hotkey) runs several commands in order.
 - **Clickable key trail**, **keyboard toggle button** on Android, minimal Obsidian-native styling.
 - **Cross-platform**: commands that don't exist on the current platform are hidden and ignored, so one keymap works on desktop and mobile.
 - Panel alignment, max size and button width are configurable (settings and CSS variables).
@@ -121,6 +122,17 @@ items:
   w:
     file: Folder/My Note
 
+  # A macro: "x s" runs both commands in order
+  x:
+    description: Extras
+    items:
+      s:
+        description: Bold, then save
+        commands:
+          - editor:toggle-bold
+          - editor:save-file
+        delay: 150   # optional, ms between steps
+
   # A group that keeps the panel open after each command
   h:
     description: History
@@ -130,13 +142,21 @@ items:
       f: app:go-forward Forward
 ```
 
-Three kinds of objects:
+Four kinds of objects:
 
 **Command groups** have an `items` property. The root is a group; groups nest to any depth. Keys of `items` are key codes (see below), values are commands, files or groups. `description` is shown in the panel (recommended).
 
 **Commands** have a `command` property (the command ID). `description` is optional; if omitted the command's own name is used. The short form is one string: the ID, optionally followed by a space and the description.
 
 **Files** have a `file` property naming a file in your vault (case insensitive). A name with slashes is a path from the vault root; otherwise all folders are searched. For a file in the root, use a leading slash. Non-Markdown types (`.canvas`, `.base`, ...) are supported; the extension is optional only for Markdown. `description` is also supported.
+
+**Macros** have a `commands` property: a list of command IDs run one after another. `description` is shown in the panel and used as the command's name (otherwise `Macro <keys>`). `delay` is the pause in milliseconds between steps; by default it is the panel's execution delay setting. Each macro also becomes an Obsidian command (`Spacidian: <description>`), so you can bind a normal hotkey to it, and it shows up in search mode and `repeat-last`. Notes:
+
+- Obsidian can't tell when a command has finished, so steps that need time (opening a pane, a slow plugin) may need a larger `delay`.
+- If any step doesn't exist on the current platform, the macro is hidden in the panel and does nothing when run by hotkey (a notice lists the missing IDs). Nothing runs partially.
+- A step that refuses to run (e.g. an editor command with no editor) stops the macro.
+- Steps can't start another macro while one is running.
+- A macro's hotkey is tied to its key sequence: moving it in the keymap makes Obsidian forget the hotkey.
 
 **`persist: true`** can be set on a command, file or group. That item keeps the panel open after running (a group turns the lock on while you're inside it). The lock key (<kbd>\\</kbd>) can still unlock it.
 

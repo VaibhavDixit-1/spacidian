@@ -11,7 +11,11 @@
 	- Clickable key trail: click a key to jump back to that panel.
 	- Keyboard toggle button on Android.
 	- Alignment settings (vertical/horizontal) and CSS variables for panel max width/height, button max width (ellipsis), edge gap, animation duration, key radius. Collapsed "CSS variables" block in settings.
+	- Phones: full-width panel above the keyboard, two columns, capped height (both configurable).
+	- Optional: same position, dimming and size for the quick switcher and other palettes.
 - Changes:
+	- More compact panel with a smaller corner radius (`--spacekeys-modal-radius`).
+	- "Dim background" now works, and CSS variables set in settings are saved.
 	- Obsidian now positions and sizes the panel; styling is minimal and theme-native.
 	- Keys (grid, trail, hotkeys) share one mono chip style.
 	- Commands unavailable on the current platform are hidden and silently ignored (no error notice).

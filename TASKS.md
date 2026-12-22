@@ -6,6 +6,8 @@ Grouped by certainty. Move items up/out as they get decided or done.
 
 The assistant has built and tested this in a copy: `tsc`, `jest` (41 pass) and the production bundle succeed. Not yet tried in a real vault (desktop and Android).
 
+- [ ] Phone layout (vault): panel and palettes sit on the keyboard (no gap/overlap), corners, two columns, height cap, rotation.
+- [ ] Style other palettes: quick switcher and command palette, desktop and phone; toggle off restores them.
 - [ ] Macros (vault): `x s`-style macro runs steps in order; palette command works with a hotkey; `repeat-last` repeats it; unknown ID in a step shows notice and runs nothing; macro hidden in the panel then; slow steps work with larger `delay`.
 - [ ] Activate on space (`npm test`, then vault): normal/visual mode opens panel; `r `, `f `, `d `, `5 ` stay Vim's; insert mode, `/` and `:` prompts, settings, command palette, properties, table cells type normally; popout window; vimrc without its own `<Space>` map.
 - [ ] Type-check: `Hotkey`/`SearchResult` imports, `window.Capacitor?.Plugins?.Keyboard`, `replaceChildren` on fragments.
@@ -41,5 +43,4 @@ The assistant has built and tested this in a copy: `tsc`, `jest` (41 pass) and t
 - Search: recent commands first, match on command id, show plugin name dimmed.
 - Keyboard toggle on iOS (Capacitor can hide but not show; probably skip).
 - Locked mode runs commands while the modal is still open, so editor-focused commands may fail; consider re-focusing the editor after execution.
-- `dimBackground` setting looks unused in `HotkeysModal`; wire it up or drop it.
 - Strip comment lines from `default.yml` at build time (~1 KB).

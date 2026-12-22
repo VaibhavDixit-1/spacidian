@@ -10,6 +10,7 @@ import { ConfirmModal, getCommandById, getVimState, isInserting, openFile } from
 import { assert, UserError, recursiveDefaults, hasPendingVimInput } from 'src/util';
 import { INCLUDED_KEYMAPS_YAML } from 'src/include';
 import { debug_log } from 'src/debug';
+import { applyAppearance, removeAppearance, trackKeyboard } from 'src/appearance';
 
 
 interface SpacekeysSettings {
@@ -22,6 +23,8 @@ interface SpacekeysSettings {
 	},
 	modal: HotkeysModalSettings,
 	activateOnSpace: 'disabled' | 'enabled' | 'markdown_only',
+	// CSS variable overrides from the settings tab
+	cssVars: Record<string, string> | null,
 }
 
 
@@ -34,6 +37,7 @@ const DEFAULT_SETTINGS: SpacekeysSettings = {
 	},
 	modal: DEFAULT_HOTKEYSMODAL_SETTINGS,
 	activateOnSpace: 'disabled',
+	cssVars: null,
 };
 
 
@@ -111,6 +115,9 @@ export default class SpacekeysPlugin extends Plugin {
 
 		await this.loadSettings();
 
+		applyAppearance(this);
+		trackKeyboard(this);
+
 		this.addSettingTab(new SpacekeysSettingTab(this.app, this));
 
 		this.updateSpaceHandler();
@@ -131,6 +138,7 @@ export default class SpacekeysPlugin extends Plugin {
 	onunload() {
 		this.updateSpaceHandler(false);
 		this.updateFileWatcher(false);
+		removeAppearance(this);
 	}
 
 	private registerCommands(): void {
@@ -278,6 +286,7 @@ export default class SpacekeysPlugin extends Plugin {
 	async saveSettings() {
 		this.settings.pluginVersion = this.manifest.version;
 		await this.saveData(this.settings);
+		applyAppearance(this);
 
 		// Update file watcher
 		this.updateFileWatcher();
@@ -772,7 +781,40 @@ class SpacekeysSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setHeading()
-			.setName('Appearance');
+			.setName('Appearance')
+			.setDesc('Saved in data.json, so each device keeps its own unless you sync that file.');
+
+		new Setting(containerEl)
+			.setName('Style other palettes')
+			.setDesc('Apply position, dimming and size to the quick switcher, command palette and other pickers.')
+			.addToggle(toggle => toggle
+				.setValue(this.plugin.settings.modal.stylePalettes)
+				.onChange(async (value: boolean) => {
+					this.plugin.settings.modal.stylePalettes = value;
+					await this.plugin.saveSettings();
+				}));
+
+		new Setting(containerEl)
+			.setName('Columns on phones')
+			.addDropdown(dd => dd
+				.addOptions({'1': '1', '2': '2', '3': '3'})
+				.setValue(String(this.plugin.settings.modal.phoneColumns))
+				.onChange(async (value: string) => {
+					this.plugin.settings.modal.phoneColumns = Number(value);
+					await this.plugin.saveSettings();
+				}));
+
+		new Setting(containerEl)
+			.setName('Max height on phones')
+			.setDesc('Percentage of the space above the keyboard.')
+			.addSlider(slider => slider
+				.setLimits(30, 90, 5)
+				.setValue(this.plugin.settings.modal.phoneHeight)
+				.setDynamicTooltip()
+				.onChange(async (value: number) => {
+					this.plugin.settings.modal.phoneHeight = value;
+					await this.plugin.saveSettings();
+				}));
 
 		new Setting(containerEl)
 			.setName('Dim background')
@@ -841,12 +883,17 @@ class SpacekeysSettingTab extends PluginSettingTab {
 				.addText(text => {
 					const current = getComputedStyle(document.body).getPropertyValue(name).trim();
 					text.setPlaceholder(current || name)
-						.setValue(document.body.style.getPropertyValue(name))
-						.onChange(value => {
+						.setValue(this.plugin.settings.cssVars?.[name] ?? '')
+						.onChange(async value => {
+							const vars = {...this.plugin.settings.cssVars};
 							if (value.trim())
-								document.body.style.setProperty(name, value.trim());
-							else
+								vars[name] = value.trim();
+							else {
+								delete vars[name];
 								document.body.style.removeProperty(name);
+							}
+							this.plugin.settings.cssVars = vars;
+							await this.plugin.saveSettings();
 						});
 				});
 		};
@@ -858,6 +905,7 @@ class SpacekeysSettingTab extends PluginSettingTab {
 		cssVar('--spacekeys-suggestion-max-width', 'Button max width', 'Max width of each button; longer names get an ellipsis (default: none).');
 		cssVar('--spacekeys-modal-max-width', 'Panel max width', 'Max width of the panel (default: Obsidian dialog max width).');
 		cssVar('--spacekeys-modal-max-height', 'Panel max height', 'Max height of the panel; suggestions scroll beyond it (default: Obsidian dialog max height).');
+		cssVar('--spacekeys-modal-radius', 'Corner radius', 'Corner radius of the panel and palettes (default: var(--radius-m)).');
 		cssVar('--spacekeys-edge-gap', 'Edge gap', 'Gap to the screen edge when a position is set (default: var(--size-4-4)).');
 		cssVar('--spacekeys-anim-duration', 'Animation duration', 'Expand/collapse animation (default: 160ms).');
 	}

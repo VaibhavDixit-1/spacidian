@@ -48,6 +48,12 @@ export interface HotkeysModalSettings {
 	// Panel alignment ('default' = let Obsidian decide)
 	valign: ModalVAlign,
 	halign: ModalHAlign,
+	// Apply position, dimming and sizing to Obsidian's palettes too
+	stylePalettes: boolean,
+	// Suggestion columns on phones
+	phoneColumns: number,
+	// Max panel height on phones, % of the space above the keyboard
+	phoneHeight: number,
 }
 
 
@@ -62,6 +68,9 @@ export const DEFAULT_HOTKEYSMODAL_SETTINGS: HotkeysModalSettings = {
 	showMobileKeyboard: true,
 	valign: 'default',
 	halign: 'default',
+	stylePalettes: false,
+	phoneColumns: 2,
+	phoneHeight: 55,
 };
 
 
@@ -86,7 +95,6 @@ export class HotkeysModal extends Modal {
 	private isOpen: boolean;
 	private isCollapsed: boolean;
 	private timeoutHandle: number | null = null;
-	private dimBackground: boolean;
 
 	private keyboardShowHandler: CapacitorListenerHandle | null = null;
 	private keyboardHideHandler: CapacitorListenerHandle | null = null;
@@ -117,7 +125,7 @@ export class HotkeysModal extends Modal {
 
 		this.keySequence = [];
 		this.isOpen = false;
-		this.dimBackground = this.settings.dimBackground;
+		this.containerEl.toggleClass('spacekeys-no-dim', !this.settings.dimBackground);
 
 		// Alignment hooks for CSS
 		if (this.settings.valign !== 'default')

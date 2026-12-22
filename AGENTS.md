@@ -32,6 +32,7 @@ treat recent changes as untested until `TASKS.md` says otherwise.
 
 - `src/main.ts`: plugin class, commands, keymap loading/watching, settings tab.
 - `src/modals.ts`: `HotkeysModal` (the panel, key mode + search mode), `FindCommandModal`, `KeycodeGeneratorModal`.
+- `src/appearance.ts`: appearance classes/variables on `<body>` (also styles core palettes), mobile keyboard height.
 - `src/keys.ts`: `KeyPress`, `KeymapCommand/File/Group` (tree, `persist` flag).
 - `src/keymapfile.ts`: parse/serialize keymap files (YAML and Markdown).
 - `src/obsidian-utils.ts`: helpers (command lookup, native hotkey formatting, file opening).

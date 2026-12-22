@@ -16,6 +16,7 @@ body {
 	--spacekeys-edge-gap: var(--size-4-4);
 	--spacekeys-anim-duration: 160ms;
 	--spacekeys-key-radius: 3px;
+	--spacekeys-modal-radius: var(--radius-m);
 }
 
 
@@ -367,6 +368,136 @@ body {
 	.spacekeys-modal-container,
 	.spacekeys-modal-container * {
 		transition: none !important;
+	}
+}
+
+
+/* ---------------------------------------------------------------------------------------------- */
+/*                               Compact panel, phones and palettes                               */
+/* ---------------------------------------------------------------------------------------------- */
+
+.modal.spacekeys-modal {
+	padding: var(--size-4-2);
+	border-radius: var(--spacekeys-modal-radius);
+}
+
+.modal-container.spacekeys-no-dim .modal-bg,
+body.spacidian-palettes.spacidian-no-dim .modal-container:has(> .prompt) .modal-bg {
+	background-color: transparent !important;
+}
+
+/* Palettes on desktop (and tablets): only move them when a position is set */
+body.spacidian-palettes {
+	.modal-container > .prompt {
+		max-width: var(--spacekeys-modal-max-width);
+		border-radius: var(--spacekeys-modal-radius);
+
+		.suggestion-item {
+			padding: var(--size-4-1) var(--size-4-2);
+		}
+	}
+
+	&:not([data-spacidian-valign="default"]) .modal-container:has(> .prompt) {
+		box-sizing: border-box;
+		padding: var(--spacekeys-edge-gap);
+
+		> .prompt {
+			position: relative;
+			top: auto;
+		}
+	}
+
+	&[data-spacidian-valign="top"] .modal-container:has(> .prompt) { align-items: flex-start; }
+	&[data-spacidian-valign="center"] .modal-container:has(> .prompt) { align-items: center; }
+	&[data-spacidian-valign="bottom"] .modal-container:has(> .prompt) { align-items: flex-end; }
+	&[data-spacidian-halign="left"] .modal-container:has(> .prompt) { justify-content: flex-start; }
+	&[data-spacidian-halign="right"] .modal-container:has(> .prompt) { justify-content: flex-end; }
+
+	/* Docked at the bottom: input below the results, like command search */
+	&[data-spacidian-valign="bottom"] .prompt .prompt-input-container,
+	&.is-phone:not([data-spacidian-valign="top"]) .prompt .prompt-input-container {
+		order: 1;
+		border-top: 1px solid var(--background-modifier-border);
+		border-bottom: none;
+	}
+
+	&[data-spacidian-valign="bottom"] .prompt .prompt-instructions {
+		order: 2;
+	}
+}
+
+/* Phones: full width, on top of the keyboard or the screen edge */
+body.is-phone .modal-container.spacekeys-modal-container,
+body.is-phone.spacidian-palettes .modal-container:has(> .prompt) {
+	box-sizing: border-box;
+	top: 0;
+	right: 0;
+	bottom: var(--spacidian-kb, 0px);
+	left: 0;
+	height: auto;
+	display: flex;
+	align-items: flex-end;
+	justify-content: center;
+	padding: env(safe-area-inset-top, 0px) 0 0;
+}
+
+body.is-phone .modal-container.spacekeys-modal-container[data-spacekeys-valign="top"],
+body.is-phone.spacidian-palettes[data-spacidian-valign="top"] .modal-container:has(> .prompt) {
+	align-items: flex-start;
+}
+
+body.is-phone .modal-container.spacekeys-modal-container[data-spacekeys-valign="center"],
+body.is-phone.spacidian-palettes[data-spacidian-valign="center"] .modal-container:has(> .prompt) {
+	align-items: center;
+}
+
+body.is-phone .modal-container.spacekeys-modal-container > .modal.spacekeys-modal,
+body.is-phone.spacidian-palettes .modal-container > .prompt {
+	box-sizing: border-box;
+	position: relative;
+	inset: auto;
+	width: 100% !important;
+	min-width: 0;
+	max-width: 100% !important;
+	height: auto !important;
+	min-height: 0 !important;
+	/* Share of what the keyboard leaves visible, so the note stays in view above */
+	max-height: calc((100vh - var(--spacidian-kb, 0px)) * var(--spacidian-phone-height, 0.55)) !important;
+	margin: 0;
+	padding: var(--size-4-2) var(--size-4-2)
+		max(var(--size-4-2), calc(env(safe-area-inset-bottom, 0px) - var(--spacidian-kb, 0px)));
+	border-width: 1px 0 0;
+	border-radius: var(--spacekeys-modal-radius) var(--spacekeys-modal-radius) 0 0 !important;
+}
+
+body.is-phone .spacekeys-modal-container:not(.spacekeys-search-mode) .spacekeys-suggestions {
+	grid-template-columns: repeat(var(--spacidian-phone-columns, 2), minmax(0, 1fr));
+	column-gap: var(--size-4-1);
+}
+
+body.is-phone .spacekeys-modal .spacekeys-suggestions .spacekeys-suggestion {
+	min-height: 2.25rem;
+	padding: 0 var(--size-4-1);
+}
+
+body.is-phone .spacekeys-modal .spacekeys-modal-bar {
+	margin-top: var(--size-4-1);
+}
+
+body.is-phone.spacidian-palettes .modal-container > .prompt {
+	.prompt-results {
+		flex: 0 1 auto;
+		min-height: 0;
+		max-height: none;
+		padding: 0;
+	}
+
+	.suggestion-item {
+		min-height: 2.25rem;
+	}
+
+	.prompt-instructions {
+		display: none;
 	}
 }
 

@@ -11,6 +11,8 @@ declare global {
                     show(): Promise<void>;
 
                     hide(): Promise<void>;
+                    addListener(event: "keyboardWillShow", handler: (info: { keyboardHeight: number }) => void): Promise<CapacitorListenerHandle>;
+                    addListener(event: "keyboardWillHide", handler: () => void): Promise<CapacitorListenerHandle>;
                     addListener(event: "keyboardDidShow", handler: () => void): Promise<CapacitorListenerHandle>;
                     addListener(event: "keyboardDidHide", handler: () => void): Promise<CapacitorListenerHandle>;
                 };

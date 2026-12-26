@@ -1,7 +1,7 @@
 import { App, Command, Notice, FuzzySuggestModal, KeymapContext, MarkdownView, Modal, PluginSettingTab, FuzzyMatch, Platform, SearchResult, prepareFuzzySearch, renderResults, setIcon } from 'obsidian';
 
 import { KeyPress, KeymapItem, KeymapCommand, KeymapGroup, KeymapFile, KeymapMacro } from "src/keys";
-import { addModalTitle, findFileByName, getCommandById, getCommandHotkeys, listCommands, openFile } from 'src/obsidian-utils';
+import { addModalTitle, findFileByName, getCommandById, getCommandHotkeys, listAvailableCommands, listCommands, openFile } from 'src/obsidian-utils';
 import { unparseKey } from './keymapfile';
 
 import type SpacekeysPlugin from './main';
@@ -498,16 +498,21 @@ export class HotkeysModal extends Modal {
 	 */
 	getSuggestions(group: KeymapGroup): CommandSuggestion[] {
 		const suggestions: CommandSuggestion[] = [];
+		const available = new Set(listAvailableCommands(this.app).map(c => c.id));
 
 		for (const child of group.children) {
 			const command = child.item instanceof KeymapCommand
 				? getCommandById(this.app, child.item.command_id)
 				: null;
 
-			// Always hide commands that aren't registered on this platform
-			if (child.item instanceof KeymapCommand && command === null)
+			// Hide commands that aren't registered on this platform or can't run right now
+			if (child.item instanceof KeymapCommand && (command === null || !available.has(command.id)))
 				continue;
-			if (child.item instanceof KeymapMacro && !child.item.command_ids.every(id => getCommandById(this.app, id)))
+			// Only the first macro step is checked for context, as it may set up the later ones
+			if (child.item instanceof KeymapMacro && !(
+				child.item.command_ids.every(id => getCommandById(this.app, id))
+				&& available.has(child.item.command_ids[0])
+			))
 				continue;
 
 			suggestions.push({ key: child.key, item: child.item, command });
@@ -630,8 +635,10 @@ export class HotkeysModal extends Modal {
 			);
 
 			// Record as last command executed
-			if (command.id !== this.repeatId)
+			if (command.id !== this.repeatId) {
 				this.plugin.lastCommand = command;
+				this.plugin.usage.record(command.id);
+			}
 
 		} else {
 			console.warn('Spacidian: command not available on this platform:', command_id);
@@ -655,9 +662,15 @@ export class HotkeysModal extends Modal {
 			this.assigned = this.plugin.keymap.assignedCommands(m => this.plugin.macroIds.get(m));
 			const hasKeys = (c: Command) => (this.assigned[c.id]?.length ?? 0) > 0;
 
-			// Commands bound in the keymap first, then alphabetical
-			this.allCommands = listCommands(this.app).sort((a, b) =>
+			// Recently used first, then commands bound in the keymap, then alphabetical
+			const usage = this.plugin.usage;
+			const commands = listAvailableCommands(this.app).sort((a, b) =>
 				Number(hasKeys(b)) - Number(hasKeys(a)) || a.name.localeCompare(b.name));
+			const recent = commands
+				.filter(c => usage.last(c.id) > 0)
+				.sort((a, b) => usage.last(b.id) - usage.last(a.id))
+				.slice(0, 10);
+			this.allCommands = [...recent, ...commands.filter(c => !recent.includes(c))];
 		}
 
 		const frag = document.createDocumentFragment();
@@ -729,7 +742,9 @@ export class HotkeysModal extends Modal {
 				if (result)
 					matches.push({command, result});
 			}
-			matches.sort((a, b) => b.result!.score - a.result!.score);
+			const usage = this.plugin.usage;
+			matches.sort((a, b) =>
+				b.result!.score + usage.boost(b.command.id) - (a.result!.score + usage.boost(a.command.id)));
 		} else {
 			matches = this.allCommands.map(command => ({command, result: null}));
 		}

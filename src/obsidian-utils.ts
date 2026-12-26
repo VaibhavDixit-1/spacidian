@@ -29,6 +29,22 @@ export function listCommands(app: App): Command[] {
 
 
 /**
+ * Get commands that can run in the current context, as the command palette does. Undocumented API,
+ * so this falls back to all commands.
+ */
+export function listAvailableCommands(app: App): Command[] {
+	try {
+		const commands = (app as any).commands.listCommands();
+		if (Array.isArray(commands))
+			return commands;
+	} catch (e) {
+		console.error(e);
+	}
+	return listCommands(app);
+}
+
+
+/**
  * Get Obsidian's native hotkeys for a command, formatted for display ("Ctrl+Shift+P", "⌘⇧P").
  * Uses the user's custom hotkeys if set, otherwise the command's defaults.
  * Undocumented API, so this returns [] if anything goes wrong.

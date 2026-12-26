@@ -11,6 +11,7 @@ import { assert, UserError, recursiveDefaults, hasPendingVimInput } from 'src/ut
 import { INCLUDED_KEYMAPS_YAML } from 'src/include';
 import { debug_log } from 'src/debug';
 import { applyAppearance, removeAppearance, trackKeyboard } from 'src/appearance';
+import { CommandUsage } from 'src/usage';
 
 
 interface SpacekeysSettings {
@@ -88,6 +89,7 @@ export default class SpacekeysPlugin extends Plugin {
 	settings: SpacekeysSettings;
 	keymap: KeymapGroup;
 	lastCommand: Command | null = null;
+	usage = new CommandUsage(this);
 	groupCommandIds: string[] = [];
 	// Full command id of each macro in the current keymap
 	macroIds = new Map<KeymapMacro, string>();
@@ -114,6 +116,7 @@ export default class SpacekeysPlugin extends Plugin {
 		this.registerGroupCommands();
 
 		await this.loadSettings();
+		await this.usage.load();
 
 		applyAppearance(this);
 		trackKeyboard(this);

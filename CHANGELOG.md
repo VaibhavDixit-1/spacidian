@@ -5,6 +5,8 @@
 
 - Renamed to Spacidian (id `spacidian`). Keymap entries must use `spacidian:repeat-last` instead of `spacekeys:repeat-last`.
 - New features:
+	- Command search ranks by use: recent commands first, and a small score boost for frequent and recent ones while typing. Run counts are kept in `usage.json` in the plugin folder.
+	- Command search and the key panels hide commands that can't run in the current context.
 	- Command search, built into the panel (command `spacidian:search-commands`, bindable in the keymap). Switches in place with no delay. Shows native Obsidian hotkeys and leader key sequences next to each command.
 	- One Obsidian command per top-level keymap group.
 	- Lock (`\` key or lock icon) keeps the panel open after running a command and stays in the current group. YAML `persist: true` on a command or group does the same for that item.

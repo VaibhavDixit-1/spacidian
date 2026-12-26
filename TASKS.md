@@ -6,6 +6,7 @@ Grouped by certainty. Move items up/out as they get decided or done.
 
 The assistant has built and tested this in a copy: `tsc`, `jest` (41 pass) and the production bundle succeed. Not yet tried in a real vault (desktop and Android).
 
+- [ ] Usage ranking (added after that run, not yet type-checked): `usage.json` appears after a run and survives restart; recent commands on top; editor commands hidden when no editor is open.
 - [ ] Phone layout (vault): panel and palettes sit on the keyboard (no gap/overlap), corners, two columns, height cap, rotation.
 - [ ] Style other palettes: quick switcher and command palette, desktop and phone; toggle off restores them.
 - [ ] Macros (vault): `x s`-style macro runs steps in order; palette command works with a hotkey; `repeat-last` repeats it; unknown ID in a step shows notice and runs nothing; macro hidden in the panel then; slow steps work with larger `delay`.
@@ -40,7 +41,7 @@ The assistant has built and tested this in a copy: `tsc`, `jest` (41 pass) and t
 
 - Root/"home" crumb in the key trail to jump to the top.
 - Animate height when moving between groups (currently only collapse/expand animates).
-- Search: recent commands first, match on command id, show plugin name dimmed.
+- Search: match on command id, show plugin name dimmed.
 - Keyboard toggle on iOS (Capacitor can hide but not show; probably skip).
 - Locked mode runs commands while the modal is still open, so editor-focused commands may fail; consider re-focusing the editor after execution.
 - Strip comment lines from `default.yml` at build time (~1 KB).

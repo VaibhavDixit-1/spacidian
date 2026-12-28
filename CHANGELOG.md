@@ -17,13 +17,13 @@
 	- Lock (`\` key or lock icon) keeps the panel open after running a command and stays in the current group. YAML `persist: true` on a command or group does the same for that item.
 	- Clickable key trail: click a key to jump back to that panel, or the blank first crumb to return to the root.
 	- Keyboard toggle button on Android.
-	- Alignment settings (vertical/horizontal) and CSS variables for panel max width/height, button max width (ellipsis), edge gap, animation duration, key radius. Collapsed "CSS variables" block in settings.
+	- Position settings (vertical/horizontal), and CSS variables for button max width (ellipsis), panel max width, colors, edge gap, animation duration and key radius; the main ones are under "Advanced" in settings.
 	- Phones: full-width panel above the keyboard, two columns, capped height (both configurable).
 	- Optional: same position, dimming and size for the quick switcher and other palettes.
 - Changes:
 	- More compact panel with a smaller corner radius (`--spacekeys-modal-radius`).
 	- "Dim background" now works, and CSS variables set in settings are saved.
-	- Obsidian now positions and sizes the panel; styling is minimal and theme-native.
+	- Obsidian positions the panel unless a position is set; styling is minimal and theme-native.
 	- Keys (grid, trail, hotkeys) share one mono chip style.
 	- Commands unavailable on the current platform are hidden and silently ignored (no error notice).
 	- On mobile the panel opens expanded and no longer waits for the keyboard.

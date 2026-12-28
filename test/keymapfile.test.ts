@@ -312,6 +312,20 @@ function expectParseFailure(data: any, msg: string | RegExp | null = null): void
 }
 
 
+describe('persist', () => {
+	test('Command and group', () => {
+		const group = keymapItemFromYAML({persist: true, items: {a: {command: 'a:b', persist: true}, b: 'c:d'}}, []) as KeymapGroup;
+		expect(group).toHaveProperty('persist', true);
+		expect(group.children[0].item).toHaveProperty('persist', true);
+		expect(group.children[1].item).toHaveProperty('persist', false);
+	});
+	test('Not a boolean', () => {
+		expectParseFailure({command: 'a:b', persist: 'yes'});
+		expectParseFailure({items: {}, persist: 'yes'});
+	});
+});
+
+
 describe('Parse invalid keymap item', () => {
 	test('Mixed attributes', () => {
 		expectParseFailure({items: {}, command: 'foo:bar'});

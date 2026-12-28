@@ -333,7 +333,7 @@ export function addModalTitle(modal: SuggestModal<any>, text?: string, options: 
 	modalEl.insertBefore(el, modalEl.firstChild);
 
 	if (options.spacekeys) {
-		el.createEl('strong', {text: 'Spacekeys'});
+		el.createEl('strong', {text: 'Spacidian'});
 		if (text)
 			el.appendText(': ' + text);
 

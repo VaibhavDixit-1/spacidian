@@ -1,7 +1,7 @@
 {
-	"name": "obsidian-spacekeys",
+	"name": "spacidian",
 	"version": "0.5.0",
-	"description": "Obsidian plugin for defining hotkeys based on sequences of keypresses",
+	"description": "Leader-key hotkeys for Obsidian",
 	"main": "main.js",
 	"scripts": {
 		"dev": "node esbuild.config.mjs",

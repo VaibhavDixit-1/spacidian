@@ -4,7 +4,7 @@
 	"version": "0.5.0",
 	"minAppVersion": "1.11.0",
 	"description": "Leader-key hotkeys: run commands with short key sequences, search commands with their shortcuts, and keep the panel open. Desktop and Android.",
-	"author": "Jared Lumpe",
-	"authorUrl": "https://github.com/jlumpe",
+	"author": "Vaibhav Dixit",
+	"authorUrl": "https://github.com/vaibhavdixit-1",
 	"isDesktopOnly": false
 }

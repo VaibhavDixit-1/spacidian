@@ -13,8 +13,9 @@ Used cross-platform: **desktop + Android**.
 
 1. `AGENTS.md` (this file): rules, commands, map.
 2. `DOCS.md`: architecture and design decisions.
-3. `TASKS.md`: open work, grouped by how certain it is.
+3. `TASKS.md`: open work and ideas.
 4. `CHANGELOG.md`: what changed; `## Unreleased` is the running log.
+5. `README.md`: user-facing usage and settings.
 
 ## Commands
 
@@ -25,15 +26,17 @@ npm test        # jest
 npm version <x> # runs version-bump.mjs (manifest.json + versions.json)
 ```
 
-The user builds and tests in their own vault. Nothing here has been run by the assistant, so
-treat recent changes as untested until `TASKS.md` says otherwise.
+The user builds and tests each feature in their own vault; don't keep "verify" lists. The assistant
+says when it hasn't run something.
 
 ## Repo map
 
-- `src/main.ts`: plugin class, commands, keymap loading/watching, settings tab.
+- `src/main.ts`: plugin class, commands, keymap loading/watching, macros, activate on space.
 - `src/modals.ts`: `HotkeysModal` (the panel, key mode + search mode), `FindCommandModal`, `KeycodeGeneratorModal`.
 - `src/appearance.ts`: appearance classes/variables on `<body>` (also styles core palettes), mobile keyboard height.
-- `src/keys.ts`: `KeyPress`, `KeymapCommand/File/Group` (tree, `persist` flag).
+- `src/settings.ts`: settings tab.
+- `src/usage.ts`: command run counts (`usage.json`) for search ranking.
+- `src/keys.ts`: `KeyPress`, `KeymapCommand/File/Group/Macro` (tree, `persist` flag).
 - `src/keymapfile.ts`: parse/serialize keymap files (YAML and Markdown).
 - `src/obsidian-utils.ts`: helpers (command lookup, native hotkey formatting, file opening).
 - `include/keymaps/default.yml`: built-in default keymap, bundled into `main.js`.
@@ -48,7 +51,7 @@ treat recent changes as untested until `TASKS.md` says otherwise.
 - Filesystem MCP: check `list_allowed_directories` (the list changes); `/home/ovid/projects` is normally allowed.
 - Prefer small `edit_file` edits over rewriting files.
 - Keep the Obsidian-native look (theme variables, minimal, not too round). Use the `obsidian-plugin-dev` and `obsidian-css-snippets` skills when relevant.
-- Update `CHANGELOG.md` (Unreleased) and move items in `TASKS.md` as work lands.
+- Keep the `.md` docs current as part of every change, without being asked: `README.md` (usage, settings), `DOCS.md` (design), `CHANGELOG.md` (Unreleased), `TASKS.md` (open work only; delete done items).
 
 ## Gotchas
 

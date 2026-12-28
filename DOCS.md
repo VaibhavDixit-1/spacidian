@@ -12,7 +12,7 @@ Obsidian command / leader key  -->  HotkeysModal (modals.ts)  -->  run command /
 ```
 
 - The built-in default (`include/keymaps/default.yml`) is bundled into `main.js` (~5 KB of ~56 KB; judged not worth avoiding). A user keymap can replace it or extend it.
-- A keymap is a tree: `KeymapGroup` (has `children: {key, item}[]`, `description`, `persist`), `KeymapCommand` (command id), `KeymapFile` (file to open). Command and file items also carry `persist`.
+- A keymap is a tree: `KeymapGroup` (has `children: {key, item}[]`, `description`, `persist`), `KeymapCommand` (command id), `KeymapFile` (file to open), `KeymapMacro` (several commands). All item types carry `persist`.
 
 ## Commands exposed to Obsidian
 
@@ -20,7 +20,7 @@ Obsidian command / leader key  -->  HotkeysModal (modals.ts)  -->  run command /
 
 ## HotkeysModal
 
-Single custom `Modal`, positioned and sized by Obsidian (we only add opt-in alignment, see Styling).
+Single custom `Modal`, positioned by Obsidian unless a position is set; the grid is sized in columns and rows (see Styling).
 
 DOM: `modalEl > .spacekeys-suggestions-wrap > .spacekeys-suggestions` (the list/grid) and `.spacekeys-modal-bar > .spacekeys-modal-status` (key trail or search input) + buttons (keyboard toggle on Android, lock).
 
@@ -29,14 +29,14 @@ Key behaviors:
 - **Collapsed state** (desktop only, `delay` setting): only the bar is visible, then the list expands. Animated with `grid-template-rows: 0fr -> 1fr` plus opacity, so it is one smooth size change. On mobile the panel always opens expanded (no waiting on the keyboard).
 - **Key trail**: the bar shows the typed sequence as chips; every chip except the last is clickable and jumps back to that panel.
 - **Lock / persist**: `\` (or the lock icon) toggles a runtime lock. When locked, executing a command or file does not close the modal; it stays in the current group (pops only the last key). YAML `persist: true` on a command/group behaves like a lock for that item; entering a `persist` group turns the lock on. The lock key always overrides.
-- **Unavailable commands** (not registered on this platform) are filtered out of the list; `execCommand` only `console.warn`s. The old `showInvalid` setting is effectively retired.
+- **Unavailable commands** (not registered on this platform) are filtered out of the list, as are commands that can't run in the current context; `execCommand` only `console.warn`s.
 - **Android keyboard**: Capacitor Keyboard plugin shows the keyboard on open (setting), a toggle button shows/hides it. Hiding with our button keeps the modal open; hiding any other way (after auto-show) closes it.
 
 ### Search mode
 
 Same modal, switched in place (no second modal, no close/open, no delay).
 - Entered by pressing the key bound to `spacidian:search-commands` in the keymap, or by running that command directly (opens straight into search mode).
-- The input replaces the key trail in the bar; the list becomes a single column of all commands (fuzzy via `prepareFuzzySearch`, capped at 100 rows). Empty query lists commands bound in the keymap first, then alphabetical.
+- The input replaces the key trail in the bar; the list becomes a single column of all commands (fuzzy via `prepareFuzzySearch`, capped at 100 rows). Empty query lists up to 10 recently run commands, then commands bound in the keymap, then the rest alphabetically. Typed queries add a small usage boost to the fuzzy score (`usage.ts`, stored in `usage.json`).
 - Each row shows native Obsidian hotkeys (muted chips, via `app.hotkeyManager`) then leader sequences (accent chips, one per key).
 - Keys: arrows / `Ctrl+N,P,J,K` move, `Enter` runs, `Backspace` on empty query goes back to key mode, `Esc` closes. Lock is honored after running.
 
@@ -58,14 +58,19 @@ Sidebar views that bind space themselves win over the root scope.
 ## Styling
 
 - Everything under `.spacekeys-modal-container` / `.spacekeys-modal`. Theme variables only; no hardcoded colors.
-- Customization variables (also editable in a collapsed "CSS variables" block in settings): `--spacekeys-suggestions-column-width`, `--spacekeys-suggestion-max-width` (ellipsis beyond it), `--spacekeys-suggestion-{group,command,file}-color`, `--spacekeys-modal-max-width`, `--spacekeys-modal-max-height`, `--spacekeys-edge-gap`, `--spacekeys-anim-duration`, `--spacekeys-key-radius`.
-- Alignment is opt-in via settings (vertical/horizontal dropdowns) which set `data-spacekeys-valign` / `data-spacekeys-halign` on the container. "Default" leaves positioning to Obsidian.
+- Customization variables: `--spacekeys-suggestion-max-width` (ellipsis beyond it), `--spacekeys-suggestion-{group,command,file}-color`, `--spacekeys-modal-{max-width,max-height,radius}`, `--spacekeys-edge-gap`, `--spacekeys-anim-duration`, `--spacekeys-key-radius`. Colors, max width, radius, edge gap and duration are also under "Advanced" in settings.
+- `appearance.ts` mirrors settings onto `<body>` (`--spacidian-columns`, `--spacidian-rows`, position and dim attributes) so core palettes can be styled too, and tracks the mobile keyboard height (`--spacidian-kb`).
+- Alignment is opt-in via settings (vertical/horizontal dropdowns) which set `data-spacekeys-valign` / `data-spacekeys-halign` on the container. "Auto" leaves positioning to Obsidian.
 - Keys everywhere (grid keys, trail, hotkeys) share one chip style: mono font, subtle background, 1px border, small radius.
-- Mobile: bigger touch targets (`.is-mobile`), safe-area aware when alignment is set.
+- Mobile: bigger touch targets (`.is-mobile`). Phones: full width, above the keyboard or at the screen edge, safe-area aware.
+
+## Settings and sync
+
+One `data.json` for all devices: size is stored per form factor (`modal.layout.{desktop,phone}`). `onExternalSettingsChange` applies synced changes live. `loadSettings` drops removed settings.
 
 ## Decisions (stable)
 
-- Obsidian positions the modal; we don't fight it.
+- Obsidian positions the modal unless the user sets a position.
 - Cross-platform: silently hide/ignore what isn't available.
 - Search is part of the leader panel, not a separate modal, so it feels like one tool.
 - Native hotkeys are shown next to leader sequences in search, so it doubles as a discovery tool.

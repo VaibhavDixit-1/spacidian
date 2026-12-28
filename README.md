@@ -21,7 +21,8 @@ The keymap is customizable and can include any command that can be assigned a tr
 - **Macros**: one key sequence (or hotkey) runs several commands in order.
 - **Clickable key trail**, **keyboard toggle button** on Android, minimal Obsidian-native styling.
 - **Cross-platform**: commands that don't exist on the current platform are hidden and ignored, so one keymap works on desktop and mobile.
-- Panel alignment, max size and button width are configurable (settings and CSS variables).
+- Panel position, columns and rows are configurable, kept separately for phone and desktop.
+- Optionally, the same position and size for the quick switcher and other palettes.
 
 
 ## Demo
@@ -44,7 +45,7 @@ Everything starts from the leader command. Assign a hotkey yourself (plugins sho
 After the leader hotkey you can type the sequence right away if you know it. Otherwise a panel shows the valid next keys. Highlighted labels are groups (they lead to another panel), the rest are commands. Click or tap an item instead of typing if you prefer.
 
 - **Key trail**: the bottom bar shows what you've typed. Click any key in it to jump back to that panel.
-- **Back / close**: <kbd>Backspace</kbd> undoes the last key (and closes when empty, configurable). <kbd>Esc</kbd> closes.
+- **Back / close**: <kbd>Backspace</kbd> undoes the last key (and closes when empty), unless the keymap binds it. <kbd>Esc</kbd> closes.
 - **Lock**: press <kbd>\\</kbd> or click the lock icon to keep the panel open after running a command. It stays in the current group, so you can run several commands in a row. Press <kbd>\\</kbd> again to unlock.
 - **Group commands**: every top-level group is also available as its own Obsidian command (named after the group), so you can bind a hotkey straight to, say, the File group.
 - **Android**: a keyboard button in the bar shows/hides the virtual keyboard without closing the panel. The panel opens expanded on mobile; tap items directly if you don't want the keyboard.
@@ -60,17 +61,17 @@ Run `Spacidian: Search commands` from the command palette or a hotkey, or bind i
 
 From the panel, pressing that key switches the same panel into search mode (no separate window, no delay); running the command directly opens straight into it. The input replaces the key trail and the grid becomes a list of all commands:
 
-- Fuzzy search by name. With an empty query, commands bound in your keymap are listed first.
+- Fuzzy search by name. With an empty query, recently run commands come first, then commands bound in your keymap. Frequent and recent commands also rank slightly higher while typing. Run counts are kept in `usage.json` in the plugin folder.
 - Each row shows the command's native Obsidian hotkeys (muted) and its leader sequences (accent colored).
 - <kbd>↑</kbd>/<kbd>↓</kbd> or <kbd>Ctrl</kbd>+<kbd>N</kbd>/<kbd>P</kbd>/<kbd>J</kbd>/<kbd>K</kbd> to move, <kbd>Enter</kbd> to run, <kbd>Backspace</kbd> on an empty query to go back to the key panels, <kbd>Esc</kbd> to close.
-- Commands that can't run in the current context are listed too; running one does nothing.
+- Commands that can't run in the current context are hidden.
 
 
 ### Activate on space
 
-With this setting enabled (under Behavior), space is the leader key whenever you aren't inserting text (Obsidian doesn't allow assigning space as a normal hotkey). Mostly meant for Vim keybindings; it triggers outside insert mode.
+With "Space opens panel" turned on (under Behavior), space is the leader key whenever you aren't inserting text (Obsidian doesn't allow assigning space as a normal hotkey). Mostly meant for Vim keybindings; it triggers outside insert mode.
 
-Space keeps its usual meaning while a Vim command is unfinished (`r`, `f`, `t`, `d`, a count, ...), while a modal, menu or suggestion popup is open, and on focused inputs and buttons. Choose "Markdown only" to restrict it to Markdown views (editing or reading mode).
+Space keeps its usual meaning while a Vim command is unfinished (`r`, `f`, `t`, `d`, a count, ...), while a modal, menu or suggestion popup is open, and on focused inputs and buttons. Choose "In notes" to restrict it to Markdown views (editing or reading mode).
 
 It does not work in:
 
@@ -83,11 +84,11 @@ It does not work in:
 
 ### Source file
 
-Custom keymaps live in a YAML file in your vault. In Obsidian's settings, under "Community Plugins" → this plugin, set "Path" in the keymap file section to the file's path relative to the vault root (e.g. `_config/spacidian.yml`). If it doesn't exist yet, use the "Create file with default contents" button, then "Open file for editing".
+Custom keymaps live in a YAML file in your vault. In the plugin settings, under Keymap, set "File" to the path relative to the vault root (e.g. `_config/spacidian.yml`). Leave it empty for the built-in keymap. The pencil button opens the file, creating it with the default keymap if it's missing (`spacidian.md` if no path is set).
 
-You can also use a Markdown file with the YAML inside a fenced code block (the create button does this for `.md` paths), which makes editing inside Obsidian easier.
+You can also use a Markdown file with the YAML inside a fenced code block (the pencil button does this for `.md` paths), which makes editing inside Obsidian easier.
 
-After editing, use the "(Re)load keymap from file" button or the `Spacidian: Reload keymap` command, or enable "Auto reload". Explicit reloads show a detailed error if the file is invalid; automatic ones only show a short notice.
+The file is reloaded automatically when it changes, showing a short notice if it's invalid. Run `Spacidian: Reload keymap` to see the detailed error.
 
 
 ### Format
@@ -189,7 +190,7 @@ Some characters conflict with YAML syntax; quote the key, e.g. `'"': <command or
 
 ### Extending vs replacing the default keymap
 
-Enable "Extend default" in the settings to extend the built-in keymap instead of replacing it.
+Turn on "Keep default keys" in the settings to extend the built-in keymap instead of replacing it.
 
 - Commands or groups in your file replace defaults with the same key sequence.
 - Groups are merged. Use `clear: true` in a group to drop the default group's contents.
@@ -198,13 +199,19 @@ Enable "Extend default" in the settings to extend the built-in keymap instead of
 
 ## Appearance
 
-In settings, "Vertical position" and "Horizontal position" place the panel (top/center/bottom, left/center/right). "Default" leaves placement to Obsidian. The same is available to snippets through attributes on `.spacekeys-modal-container`: `data-spacekeys-valign` and `data-spacekeys-halign`.
+Settings, under Panel:
 
-These variables can be set from a [CSS snippet](https://help.obsidian.md/Extending+Obsidian/CSS+snippets) or from the collapsed "CSS variables" block in the settings:
+- **Columns** and **Rows** set the panel size. Phones and larger screens each keep their own, in the same `data.json`, so it can be synced.
+- **Position** places the panel (top/center/bottom, left/center/right). "Auto" leaves placement to Obsidian. Phones are always full width and sit above the keyboard.
+- **Dim background**.
+- **Style quick switcher and palettes** applies position, size and dimming to Obsidian's own palettes.
+
+Position is also available to snippets through attributes on `.spacekeys-modal-container`: `data-spacekeys-valign` and `data-spacekeys-halign`.
+
+These variables can be set from a [CSS snippet](https://help.obsidian.md/Extending+Obsidian/CSS+snippets). Colors, max width, corner radius, edge gap and animation duration are also under "Advanced" in the settings.
 
 | Name                                   | Type   | Default                  | Description                                          |
 | -------------------------------------- | ------ | ------------------------ | ---------------------------------------------------- |
-| `--spacekeys-suggestions-column-width` | Length | `200px`                  | Minimum width of a suggestions column.               |
 | `--spacekeys-suggestion-max-width`     | Length | `none`                   | Max width of one item; longer names get an ellipsis. |
 | `--spacekeys-suggestion-group-color`   | Color  | `var(--text-accent)`     | Text color of groups.                                |
 | `--spacekeys-suggestion-command-color` | Color  | `var(--text-normal)`     | Text color of commands.                              |
@@ -214,6 +221,7 @@ These variables can be set from a [CSS snippet](https://help.obsidian.md/Extendi
 | `--spacekeys-edge-gap`                 | Length | `var(--size-4-4)`        | Gap to the screen edge when a position is set.       |
 | `--spacekeys-anim-duration`            | Time   | `160ms`                  | Expand/collapse animation.                           |
 | `--spacekeys-key-radius`               | Length | `3px`                    | Corner radius of key chips.                          |
+| `--spacekeys-modal-radius`             | Length | `var(--radius-m)`        | Corner radius of the panel.                          |
 
 
 ## Vim mode leader key

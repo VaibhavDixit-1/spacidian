@@ -101,7 +101,7 @@ export default class SpacekeysPlugin extends Plugin {
 	);
 
 	async onload() {
-		console.log('Loading plugin: Spacekeys');
+		console.log('Loading plugin: Spacidian');
 		debug_log('development build');
 
 		this.registerCommands()
@@ -527,7 +527,7 @@ export default class SpacekeysPlugin extends Plugin {
 			if (!(e instanceof UserError))
 				throw e;
 
-			const msg = `Spacekeys: failed to load keymap (${e.message})`;
+			const msg = `Spacidian: failed to load keymap (${e.message})`;
 
 			console.error(msg);
 			if (e.context)
@@ -542,7 +542,7 @@ export default class SpacekeysPlugin extends Plugin {
 		}
 
 		if (notifySuccess)
-			new Notice('Spacekeys: keymap reloaded');
+			new Notice('Spacidian: keymap reloaded');
 		this.registerGroupCommands();
 		return {loaded: true, error: null};
 	}
@@ -553,7 +553,7 @@ export default class SpacekeysPlugin extends Plugin {
 	 */
 	private showLoadErrorModal(err: UserError): void {
 		const modal = new Modal(this.app);
-		modal.setTitle('Spacekeys: Error loading keymap');
+		modal.setTitle('Spacidian: Error loading keymap');
 		modal.modalEl.addClass('spacekeys-keymap-error');
 
 		const dl = modal.contentEl.createEl('dl');

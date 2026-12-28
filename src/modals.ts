@@ -963,7 +963,7 @@ export class KeycodeGeneratorModal extends Modal {
 	}
 
 	private initContents() {
-		this.setTitle('Spacekeys key code finder');
+		this.setTitle('Key code finder');
 
 		const instructions = `
 		Enter one or more keypresses to get their key codes.

@@ -28,19 +28,17 @@ export type ModalVAlign = 'default' | 'top' | 'center' | 'bottom';
 export type ModalHAlign = 'default' | 'left' | 'center' | 'right';
 
 
+export interface PanelSize {
+	columns: number,
+	rows: number,
+}
+
+
 export interface HotkeysModalSettings {
 	// ms after opening before showing suggestions
 	delay: number,
 	// ms after closing to execute command
 	execDelay: number,
-	// Show invalid commands in keymap
-	showInvalid: boolean,
-	// Backspace key reverts last key press
-	backspaceReverts: boolean,
-	// Backspace on empty key sequence closes
-	backspaceCloses: boolean,
-	// Remove part before colon on automatic command descriptions
-	trimDescriptions: boolean,
 	// Dim background while suggestions are open
 	dimBackground: boolean,
 	// Show virtual keyboard on mobile
@@ -50,27 +48,28 @@ export interface HotkeysModalSettings {
 	halign: ModalHAlign,
 	// Apply position, dimming and sizing to Obsidian's palettes too
 	stylePalettes: boolean,
-	// Suggestion columns on phones
-	phoneColumns: number,
-	// Max panel height on phones, % of the space above the keyboard
-	phoneHeight: number,
+	// Screen sizes differ, so each keeps its own. One data.json holds both, so it can be synced.
+	layout: {desktop: PanelSize, phone: PanelSize},
+}
+
+
+export function panelSize(settings: HotkeysModalSettings): PanelSize {
+	return settings.layout[Platform.isPhone ? 'phone' : 'desktop'];
 }
 
 
 export const DEFAULT_HOTKEYSMODAL_SETTINGS: HotkeysModalSettings = {
 	delay: 500,
 	execDelay: 100,
-	showInvalid: true,
-	backspaceReverts: true,
-	backspaceCloses: true,
-	trimDescriptions: true,
 	dimBackground: true,
 	showMobileKeyboard: true,
 	valign: 'default',
 	halign: 'default',
 	stylePalettes: false,
-	phoneColumns: 2,
-	phoneHeight: 55,
+	layout: {
+		desktop: {columns: 3, rows: 10},
+		phone: {columns: 2, rows: 6},
+	},
 };
 
 
@@ -357,14 +356,15 @@ export class HotkeysModal extends Modal {
 		if (this.settings.delay > 0)
 			this.setExpandTimer();
 
-		// Handle backspace
-		if (this.settings.backspaceReverts && ctx.key == 'Backspace') {
-			if (this.settings.backspaceCloses && this.keySequence.length == 0) {
+		// Backspace goes back one key, unless the keymap binds it here
+		if (ctx.key == 'Backspace' && this.commands.find([...this.keySequence, KeyPress.fromEvent(evt)]) === null) {
+			if (this.keySequence.length == 0) {
 				this.close();
 			} else {
 				this.keySequence.pop();
 				this.update();
 			}
+			evt.preventDefault();
 			return;
 		}
 
@@ -470,8 +470,20 @@ export class HotkeysModal extends Modal {
 	private renderTrail() {
 		const frag = document.createDocumentFragment();
 
-		if (this.keySequence.length == 0)
+		if (this.keySequence.length == 0) {
 			frag.createEl('span', {cls: 'spacekeys-trail-empty', text: '<waiting on input>'});
+		} else {
+			// Blank crumb for the root panel, so it can be reached without a keyboard
+			const root = frag.createEl('span', {
+				cls: 'spacekeys-crumb',
+				text: '\u00a0',
+				attr: {role: 'button', 'aria-label': 'Back to root'},
+			});
+			root.addEventListener('click', () => {
+				this.keySequence = [];
+				this.update();
+			});
+		}
 
 		const last = this.keySequence.length - 1;
 		this.keySequence.forEach((key, i) => {
@@ -494,7 +506,7 @@ export class HotkeysModal extends Modal {
 
 	/**
 	 * Get list of next suggested keypress based on currently selected command group.
-	 * Filters out invalid commands (if !this.showInvalid) and sorts.
+	 * Filters out unavailable commands and sorts.
 	 */
 	getSuggestions(group: KeymapGroup): CommandSuggestion[] {
 		const suggestions: CommandSuggestion[] = [];
@@ -609,10 +621,7 @@ export class HotkeysModal extends Modal {
 
 	getCommandDescription(cmdname: string): string {
 		// Remove part of command name before colon
-		if (this.settings.trimDescriptions)
-			return /^.+:\s*(.*)/.exec(cmdname)?.[1] ?? cmdname;
-		else
-			return cmdname;
+		return /^.+:\s*(.*)/.exec(cmdname)?.[1] ?? cmdname;
 	}
 
 	/* -------------------------------------- Handle selections ------------------------------------- */
@@ -719,7 +728,7 @@ export class HotkeysModal extends Modal {
 			this.moveSelection(-1);
 		else if (key === 'Enter')
 			this.runSelected();
-		else if (key === 'Backspace' && !this.inputEl?.value && this.settings.backspaceReverts)
+		else if (key === 'Backspace' && !this.inputEl?.value)
 			// Empty query: back to the key panels
 			this.exitSearch();
 		else

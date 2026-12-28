@@ -1,10 +1,10 @@
 import { Platform } from 'obsidian';
 
-import { DEFAULT_HOTKEYSMODAL_SETTINGS } from 'src/modals';
+import { DEFAULT_HOTKEYSMODAL_SETTINGS, panelSize } from 'src/modals';
 import type SpacekeysPlugin from './main';
 
 
-const VARS = ['--spacidian-phone-columns', '--spacidian-phone-height'];
+const VARS = ['--spacidian-columns', '--spacidian-rows'];
 
 
 /**
@@ -19,8 +19,8 @@ export function applyAppearance(plugin: SpacekeysPlugin): void {
 	body.toggleClass('spacidian-no-dim', !s.dimBackground);
 	body.setAttr('data-spacidian-valign', s.valign);
 	body.setAttr('data-spacidian-halign', s.halign);
-	body.style.setProperty('--spacidian-phone-columns', String(s.phoneColumns));
-	body.style.setProperty('--spacidian-phone-height', String(s.phoneHeight / 100));
+	body.style.setProperty('--spacidian-columns', String(panelSize(s).columns));
+	body.style.setProperty('--spacidian-rows', String(panelSize(s).rows));
 
 	for (const [name, value] of Object.entries(plugin.settings.cssVars ?? {}))
 		body.style.setProperty(name, value);

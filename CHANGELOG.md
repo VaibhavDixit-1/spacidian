@@ -3,6 +3,11 @@
 
 ## Unreleased
 
+- Settings redesigned: grouped cards (Keymap, Behavior, Panel, Advanced), shorter names, no descriptions.
+	- Columns and rows replace column width, max height and the phone-only options; desktop and phone each keep their own in one `data.json`.
+	- Removed: format, auto reload (always on), both Backspace toggles (Backspace goes back unless the keymap binds it), shorten labels (always on), show invalid.
+	- `data.json` can be synced: external changes are applied live, and a keymap file that syncs in later is loaded.
+	- Requires Obsidian 1.11.0.
 - Renamed to Spacidian (id `spacidian`). Keymap entries must use `spacidian:repeat-last` instead of `spacekeys:repeat-last`.
 - New features:
 	- Command search ranks by use: recent commands first, and a small score boost for frequent and recent ones while typing. Run counts are kept in `usage.json` in the plugin folder.
@@ -10,7 +15,7 @@
 	- Command search, built into the panel (command `spacidian:search-commands`, bindable in the keymap). Switches in place with no delay. Shows native Obsidian hotkeys and leader key sequences next to each command.
 	- One Obsidian command per top-level keymap group.
 	- Lock (`\` key or lock icon) keeps the panel open after running a command and stays in the current group. YAML `persist: true` on a command or group does the same for that item.
-	- Clickable key trail: click a key to jump back to that panel.
+	- Clickable key trail: click a key to jump back to that panel, or the blank first crumb to return to the root.
 	- Keyboard toggle button on Android.
 	- Alignment settings (vertical/horizontal) and CSS variables for panel max width/height, button max width (ellipsis), edge gap, animation duration, key radius. Collapsed "CSS variables" block in settings.
 	- Phones: full-width panel above the keyboard, two columns, capped height (both configurable).

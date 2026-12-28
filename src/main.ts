@@ -1,12 +1,13 @@
 import {
-	App, Plugin, PluginSettingTab, Notice, Setting, normalizePath, TFile, Modal, Scope,
-	KeymapContext, KeymapEventHandler, MarkdownView, debounce, EventRef, Command
+	Plugin, Notice, Setting, Modal, Scope, TAbstractFile,
+	KeymapContext, KeymapEventHandler, MarkdownView, debounce, Command
 } from 'obsidian';
 
 import { KeymapGroup, KeymapMacro, KeyPress } from "src/keys";
-import { HotkeysModal, FindCommandModal, HotkeysModalSettings, DEFAULT_HOTKEYSMODAL_SETTINGS, KeycodeGeneratorModal, ModalVAlign, ModalHAlign } from "src/modals";
-import { parseKeymapMD, parseKeymapYAML, KeymapParseError, guessKeymapFileFormat, KeymapFileFormat, makeKeymapMarkdown } from 'src/keymapfile';
-import { ConfirmModal, getCommandById, getVimState, isInserting, openFile } from 'src/obsidian-utils';
+import { HotkeysModal, FindCommandModal, HotkeysModalSettings, DEFAULT_HOTKEYSMODAL_SETTINGS, KeycodeGeneratorModal } from "src/modals";
+import { parseKeymapMD, parseKeymapYAML, KeymapParseError, guessKeymapFileFormat } from 'src/keymapfile';
+import { getCommandById, getVimState, isInserting } from 'src/obsidian-utils';
+import { SpacekeysSettingTab } from 'src/settings';
 import { assert, UserError, recursiveDefaults, hasPendingVimInput } from 'src/util';
 import { INCLUDED_KEYMAPS_YAML } from 'src/include';
 import { debug_log } from 'src/debug';
@@ -14,13 +15,11 @@ import { applyAppearance, removeAppearance, trackKeyboard } from 'src/appearance
 import { CommandUsage } from 'src/usage';
 
 
-interface SpacekeysSettings {
+export interface SpacekeysSettings {
 	pluginVersion?: string,
 	keymapFile: {
 		path: string | null,
-		format: KeymapFileFormat,
 		extend: boolean,
-		autoReload: boolean,
 	},
 	modal: HotkeysModalSettings,
 	activateOnSpace: 'disabled' | 'enabled' | 'markdown_only',
@@ -32,9 +31,7 @@ interface SpacekeysSettings {
 const DEFAULT_SETTINGS: SpacekeysSettings = {
 	keymapFile: {
 		path: null,
-		format: 'auto',
 		extend: false,
-		autoReload: false,
 	},
 	modal: DEFAULT_HOTKEYSMODAL_SETTINGS,
 	activateOnSpace: 'disabled',
@@ -95,12 +92,10 @@ export default class SpacekeysPlugin extends Plugin {
 	macroIds = new Map<KeymapMacro, string>();
 	private macroRunning = false;
 	spaceHandler: KeymapEventHandler | null = null;
-	// Event reference for file watcher, used to clean up when unloading the plugin
-	private fileWatcher: EventRef | null = null;
 	// Debounced reload function to avoid frequent reloading.
 	// May not be entirely necessary, file autosaving while editing is already debounced.
 	private debouncedReloadKeymap = debounce(
-		() => this.tryLoadKeymap(),
+		() => this.tryLoadKeymap({notifySuccess: false}),
 		500, // Delay (ms)
 		true  // Call after the delay
 	);
@@ -129,18 +124,22 @@ export default class SpacekeysPlugin extends Plugin {
 		// Do this once Obsidian has finished loading, otherwise the file will be falsely reported
 		// as missing.
 		this.app.workspace.onLayoutReady(() => {
-			if (this.settings.keymapFile.path) {
+			if (this.settings.keymapFile.path)
 				this.tryLoadKeymap({notifySuccess: false});
 
-				// Set up file watcher
-				this.updateFileWatcher();
-			}
+			// 'create' and 'rename' cover a keymap file that arrives later through sync
+			const reload = (file: TAbstractFile) => {
+				if (file.path === this.settings.keymapFile.path)
+					this.debouncedReloadKeymap();
+			};
+			this.registerEvent(this.app.vault.on('modify', reload));
+			this.registerEvent(this.app.vault.on('create', reload));
+			this.registerEvent(this.app.vault.on('rename', reload));
 		});
 	}
 
 	onunload() {
 		this.updateSpaceHandler(false);
-		this.updateFileWatcher(false);
 		removeAppearance(this);
 	}
 
@@ -274,25 +273,37 @@ export default class SpacekeysPlugin extends Plugin {
 	}
 
 	async loadSettings() {
-		const loaded = await this.loadData();
+		const loaded = (await this.loadData()) ?? {};
+		// Before 'layout' existed, only the phone column count was stored
+		const oldColumns = loaded.modal?.layout ? undefined : loaded.modal?.phoneColumns;
 
-		if (loaded === null) {
-			// No saved settings
-			this.settings = DEFAULT_SETTINGS;
-			return;
-		}
+		// Drops keys of removed settings
+		this.settings = recursiveDefaults<SpacekeysSettings>(loaded, structuredClone(DEFAULT_SETTINGS));
 
-		// TODO: check loaded.pluginVersion, account for changes in settings format between versions
-		this.settings = recursiveDefaults(loaded, DEFAULT_SETTINGS);
+		if (oldColumns)
+			this.settings.modal.layout.phone.columns = oldColumns;
+
+		// No longer editable (replaced by columns and rows)
+		for (const name of ['suggestions-column-width', 'suggestion-max-width', 'modal-max-height'])
+			delete this.settings.cssVars?.[`--spacekeys-${name}`];
+	}
+
+	/**
+	 * data.json was changed from outside, usually by sync.
+	 */
+	async onExternalSettingsChange() {
+		removeAppearance(this);
+		await this.loadSettings();
+		applyAppearance(this);
+		this.updateSpaceHandler();
+		await this.tryLoadKeymap({allowDefault: true, notifySuccess: false});
 	}
 
 	async saveSettings() {
 		this.settings.pluginVersion = this.manifest.version;
 		await this.saveData(this.settings);
 		applyAppearance(this);
-
-		// Update file watcher
-		this.updateFileWatcher();
+		this.updateSpaceHandler();
 	}
 
 	/**
@@ -451,10 +462,9 @@ export default class SpacekeysPlugin extends Plugin {
 		if (file === null)
 			throw new UserError('File not found');
 
-		// Get or guess format (Markdown or YAML)
-		const format = guessKeymapFileFormat(filename, this.settings.keymapFile.format);
+		const format = guessKeymapFileFormat(filename);
 		if (format == null)
-			throw new UserError('Could not guess format of file from extension')
+			throw new UserError('Keymap file must be .md or .yml');
 
 		debug_log('loading keymap from ' + filename);
 
@@ -506,6 +516,7 @@ export default class SpacekeysPlugin extends Plugin {
 			const keymap = getBuiltinKeymap('default');
 			assert(keymap);
 			this.keymap = keymap;
+			this.registerGroupCommands();
 			return {loaded: false, error: null};
 		}
 
@@ -594,402 +605,5 @@ export default class SpacekeysPlugin extends Plugin {
 
 		modal.open();
 	}
-
-	/**
-	 * Update keymap file watcher.
-	 */
-	private updateFileWatcher(enable?: boolean): void {
-
-		enable ??= this.settings.keymapFile.path && this.settings.keymapFile.autoReload || false;
-
-		if (enable && !this.fileWatcher) {
-			debug_log('Registering keymap file watcher');
-			// Watch for file modifications
-			this.fileWatcher = this.app.vault.on('modify', (file) => {
-				// Check if modified file is our keymap file
-				if (file.path === this.settings.keymapFile.path) {
-					debug_log('Keymap file modified, reloading');
-					this.debouncedReloadKeymap();
-				}
-			});
-		}
-
-		if (!enable && this.fileWatcher) {
-			// Remove existing watcher
-			debug_log('Unregistering keymap file watcher');
-			this.app.vault.offref(this.fileWatcher);
-			this.fileWatcher = null;
-		}
-	}
 }
 
-
-class SpacekeysSettingTab extends PluginSettingTab {
-	plugin: SpacekeysPlugin;
-
-	constructor(app: App, plugin: SpacekeysPlugin) {
-		super(app, plugin);
-		this.plugin = plugin;
-	}
-
-	display(): void {
-		const {containerEl} = this;
-
-		containerEl.empty();
-
-		// Keymap file
-
-		new Setting(containerEl)
-			.setName('Spacekeys keymap file')
-			.setDesc('YAML or Markdown file defining a custom keymap (see plugin description).')
-			.setHeading()
-			.addButton(btn => btn
-				.setIcon('refresh-cw')
-				.setTooltip('(Re)load keymap from file')
-				.onClick(evt => this.plugin.tryLoadKeymap({onError: 'modal'}))
-				.setClass('mod-cta')
-			)
-			.addButton(btn => btn
-				.setIcon('file-plus-2')
-				.setTooltip('Create file with default contents')
-				.onClick(evt => this.createFile())
-			)
-			.addButton(btn => btn
-				.setIcon('pencil')
-				.setTooltip('Open file for editing')
-				.onClick(evt => this.openFile())
-			)
-			.addButton(btn => btn
-				.setIcon('external-link')
-				.setTooltip('Show file in system explorer')
-				.onClick(evt => this.showFile())
-			);
-
-		new Setting(containerEl)
-			.setName('Path')
-			.setDesc('Path to file within your vault, including extension (.md, .yml).')
-			.addText(text => text
-				.setPlaceholder('spacekeys.md')
-				.setValue(this.plugin.settings.keymapFile.path ?? '')
-				.onChange(async (value: string) => {
-					value = value.trim();
-					this.plugin.settings.keymapFile.path = value ? normalizePath(value) : null;
-					await this.plugin.saveSettings();
-				}));
-
-		new Setting(containerEl)
-			.setName('Format')
-			.setDesc('Force parsing as specified format, or leave on "Auto" to determine based on file extension.')
-			.addDropdown(dropdown => dropdown
-				.addOptions({
-					auto: 'Auto',
-					markdown: 'Markdown',
-					yaml: 'YAML',
-				})
-				.setValue(this.plugin.settings.keymapFile.format)
-				.onChange(async (value: string) => {
-					this.plugin.settings.keymapFile.format = value as KeymapFileFormat;
-					await this.plugin.saveSettings();
-				})
-			);
-
-		new Setting(containerEl)
-			.setName('Extend default')
-			.setDesc('File extends the default keymap instead of defining a new one.')
-			.addToggle(toggle => toggle
-				.setValue(this.plugin.settings.keymapFile.extend)
-				.onChange(async (value: boolean) => {
-					this.plugin.settings.keymapFile.extend = value;
-					await this.plugin.saveSettings();
-				})
-			);
-
-		new Setting(containerEl)
-			.setName('Auto reload')
-			.setDesc('Automatically reload keymap when file changed.')
-			.addToggle(toggle => toggle
-				.setValue(this.plugin.settings.keymapFile.autoReload)
-				.onChange(async (value: boolean) => {
-					this.plugin.settings.keymapFile.autoReload = value;
-					await this.plugin.saveSettings();
-				})
-			);
-
-		// Modal behavior
-
-		new Setting(containerEl)
-			.setHeading()
-			.setName('Behavior');
-
-		new Setting(containerEl)
-			.setName('Activate on space')
-			.setDesc('Space opens the panel when you are not typing. With Vim key bindings, that means outside insert mode.')
-			.addDropdown(dropdown => dropdown
-				.addOptions({
-					disabled: 'Disabled',
-					enabled: 'Enabled',
-					markdown_only: 'Markdown only'
-				})
-				.setValue(this.plugin.settings.activateOnSpace)
-				.onChange(async (value: string) => {
-					this.plugin.settings.activateOnSpace = value as SpacekeysSettings['activateOnSpace'];
-					await this.plugin.saveSettings();
-					this.plugin.updateSpaceHandler();
-				}));
-
-		new Setting(containerEl)
-			.setName('Delay')
-			.setDesc('Delay before expanding suggestions modal (milliseconds).')
-			.addText(text => text
-				.setValue('' + this.plugin.settings.modal.delay)
-				.onChange(async (value: string) => {
-					const parsed = parseInt(value);
-					this.plugin.settings.modal.delay = parsed > 0 ? parsed : 0;
-					await this.plugin.saveSettings();
-				}));
-
-		new Setting(containerEl)
-			.setName('Backspace undoes last keypress')
-			.setDesc(
-				'Pressing backspace while the leader modal is open undoes the last keypress. ' +
-				'You can disable this to assign commands to the backspace key.')
-			.addToggle(toggle => toggle
-				.setValue(this.plugin.settings.modal.backspaceReverts)
-				.onChange(async (value: boolean) => {
-					this.plugin.settings.modal.backspaceReverts = value;
-					await this.plugin.saveSettings();
-				}));
-
-		new Setting(containerEl)
-			.setName('Backspace closes on empty')
-			.setDesc('Attempting to undo the last keypress when there is no input closes the leader modal.')
-			.addToggle(toggle => toggle
-				.setValue(this.plugin.settings.modal.backspaceCloses)
-				.onChange(async (value: boolean) => {
-					this.plugin.settings.modal.backspaceCloses = value;
-					await this.plugin.saveSettings();
-				}));
-		
-		new Setting(containerEl)
-			.setName('Show virtual keyboard on mobile')
-			.setDesc('Show virtual keyboard on Android (iPhone is not supported). You can also click on the suggestions or use a physical keyboard.')
-			.addToggle(toggle => toggle
-				.setValue(this.plugin.settings.modal.showMobileKeyboard)
-				.onChange(async (value: boolean) => {
-					this.plugin.settings.modal.showMobileKeyboard = value;
-					await this.plugin.saveSettings();
-				}));
-
-		// Appearance
-
-		new Setting(containerEl)
-			.setHeading()
-			.setName('Appearance')
-			.setDesc('Saved in data.json, so each device keeps its own unless you sync that file.');
-
-		new Setting(containerEl)
-			.setName('Style other palettes')
-			.setDesc('Apply position, dimming and size to the quick switcher, command palette and other pickers.')
-			.addToggle(toggle => toggle
-				.setValue(this.plugin.settings.modal.stylePalettes)
-				.onChange(async (value: boolean) => {
-					this.plugin.settings.modal.stylePalettes = value;
-					await this.plugin.saveSettings();
-				}));
-
-		new Setting(containerEl)
-			.setName('Columns on phones')
-			.addDropdown(dd => dd
-				.addOptions({'1': '1', '2': '2', '3': '3'})
-				.setValue(String(this.plugin.settings.modal.phoneColumns))
-				.onChange(async (value: string) => {
-					this.plugin.settings.modal.phoneColumns = Number(value);
-					await this.plugin.saveSettings();
-				}));
-
-		new Setting(containerEl)
-			.setName('Max height on phones')
-			.setDesc('Percentage of the space above the keyboard.')
-			.addSlider(slider => slider
-				.setLimits(30, 90, 5)
-				.setValue(this.plugin.settings.modal.phoneHeight)
-				.setDynamicTooltip()
-				.onChange(async (value: number) => {
-					this.plugin.settings.modal.phoneHeight = value;
-					await this.plugin.saveSettings();
-				}));
-
-		new Setting(containerEl)
-			.setName('Dim background')
-			.setDesc('Dim the rest of the window when displaying key suggestions.')
-			.addToggle(toggle => toggle
-				.setValue(this.plugin.settings.modal.dimBackground)
-				.onChange(async (value: boolean) => {
-					this.plugin.settings.modal.dimBackground = value;
-					await this.plugin.saveSettings();
-				}));
-
-		new Setting(containerEl)
-			.setName('Shorten command labels')
-			.setDesc(
-				'Hide the part of the command description before the colon (if any). ' +
-				'This is typically redundant. Does not apply to command descriptions set explicitly ' +
-				'in the keymap file.')
-			.addToggle(toggle => toggle
-				.setValue(this.plugin.settings.modal.trimDescriptions)
-				.onChange(async (value: boolean) => {
-					this.plugin.settings.modal.trimDescriptions = value;
-					await this.plugin.saveSettings();
-				}));
-
-		new Setting(containerEl)
-			.setName('Show invalid commands')
-			.setDesc('Show key sequences with invalid command IDs. This can help with debugging your key map file.')
-			.addToggle(toggle => toggle
-				.setValue(this.plugin.settings.modal.showInvalid)
-				.onChange(async (value: boolean) => {
-					this.plugin.settings.modal.showInvalid = value;
-					await this.plugin.saveSettings();
-				}));
-
-		new Setting(containerEl)
-			.setName('Vertical position')
-			.setDesc('Where the panel sits on screen. "Default" lets Obsidian decide.')
-			.addDropdown(dd => dd
-				.addOptions({default: 'Default', top: 'Top', center: 'Center', bottom: 'Bottom'})
-				.setValue(this.plugin.settings.modal.valign)
-				.onChange(async (value: string) => {
-					this.plugin.settings.modal.valign = value as ModalVAlign;
-					await this.plugin.saveSettings();
-				}));
-
-		new Setting(containerEl)
-			.setName('Horizontal position')
-			.setDesc('Where the panel sits on screen. "Default" lets Obsidian decide.')
-			.addDropdown(dd => dd
-				.addOptions({default: 'Default', left: 'Left', center: 'Center', right: 'Right'})
-				.setValue(this.plugin.settings.modal.halign)
-				.onChange(async (value: string) => {
-					this.plugin.settings.modal.halign = value as ModalHAlign;
-					await this.plugin.saveSettings();
-				}));
-
-		// CSS variables
-		const details = containerEl.createEl('details');
-		details.createEl('summary', {text: 'CSS variables', cls: 'spacidian-css-summary'});
-		const cssEl = details.createDiv({cls: 'spacidian-css-vars'});
-
-		const cssVar = (name: string, label: string, desc: string) => {
-			new Setting(cssEl)
-				.setName(label)
-				.setDesc(desc)
-				.addText(text => {
-					const current = getComputedStyle(document.body).getPropertyValue(name).trim();
-					text.setPlaceholder(current || name)
-						.setValue(this.plugin.settings.cssVars?.[name] ?? '')
-						.onChange(async value => {
-							const vars = {...this.plugin.settings.cssVars};
-							if (value.trim())
-								vars[name] = value.trim();
-							else {
-								delete vars[name];
-								document.body.style.removeProperty(name);
-							}
-							this.plugin.settings.cssVars = vars;
-							await this.plugin.saveSettings();
-						});
-				});
-		};
-
-		cssVar('--spacekeys-suggestions-column-width', 'Column width', 'Min width of each suggestion column (default: 200px).');
-		cssVar('--spacekeys-suggestion-group-color', 'Group label color', 'Color of group labels (default: var(--text-accent)).');
-		cssVar('--spacekeys-suggestion-command-color', 'Command label color', 'Color of command labels (default: var(--text-normal)).');
-		cssVar('--spacekeys-suggestion-file-color', 'File label color', 'Color of file labels (default: var(--text-normal)).');
-		cssVar('--spacekeys-suggestion-max-width', 'Button max width', 'Max width of each button; longer names get an ellipsis (default: none).');
-		cssVar('--spacekeys-modal-max-width', 'Panel max width', 'Max width of the panel (default: Obsidian dialog max width).');
-		cssVar('--spacekeys-modal-max-height', 'Panel max height', 'Max height of the panel; suggestions scroll beyond it (default: Obsidian dialog max height).');
-		cssVar('--spacekeys-modal-radius', 'Corner radius', 'Corner radius of the panel and palettes (default: var(--radius-m)).');
-		cssVar('--spacekeys-edge-gap', 'Edge gap', 'Gap to the screen edge when a position is set (default: var(--size-4-4)).');
-		cssVar('--spacekeys-anim-duration', 'Animation duration', 'Expand/collapse animation (default: 160ms).');
-	}
-
-	/**
-	 * Create file with default contents.
-	 */
-	private async createFile(): Promise<void> {
-
-		const filePath = this.plugin.settings.keymapFile.path;
-		if (!filePath)
-			return;
-
-		const format = guessKeymapFileFormat(filePath, this.plugin.settings.keymapFile.format);
-		if (format == null)
-			throw new UserError('Could not guess format of file from extension')
-
-		const yaml = INCLUDED_KEYMAPS_YAML.default;
-		const content = format === 'markdown' ? makeKeymapMarkdown(yaml) : yaml;
-
-		const file = this.app.vault.getFileByPath(filePath);
-
-		if (file) {
-			const modal = new ConfirmModal(this.app, {
-				title: 'Keymap file exists',
-				message: `The file "${filePath}" exists, overwrite?`,
-				yesText: 'Overwrite',
-				yesCls: 'mod-warning',
-				default: false,
-			});
-			modal.callback = async (result) => {
-				if (!result)
-					return;
-				await this.app.vault.modify(file, content);
-				openFile(this.app, file, {newLeaf: 'tab'});
-			};
-			modal.open();
-
-		} else {
-			// TODO create directory
-			const created = await this.app.vault.create(filePath, content);
-			openFile(this.app, created, {newLeaf: 'tab'});
-		}
-	}
-
-	/**
-	 * Open the keymap file for editing.
-	 */
-	private openFile(): void {
-		const filePath = this.plugin.settings.keymapFile.path;
-		if (!filePath)
-			return;
-
-		const file = this.app.vault.getAbstractFileByPath(filePath);
-
-		if (!(file instanceof TFile)) {
-			new Notice('Not a file: ' + filePath);
-			return
-		}
-
-		const format = guessKeymapFileFormat(filePath, this.plugin.settings.keymapFile.format);
-
-		// TODO - close settings window
-		// TODO - check if file already open, focus to existing tab
-
-		openFile(this.app, file, {newLeaf: format == 'markdown' ? 'tab': false});
-
-		// Alternate to open in external app, but not part of public API
-		// this.app.openWithDefaultApp(filePath);
-	}
-
-	/**
-	 * Show file in system explorer.
-	 */
-	private showFile(): void {
-		const filePath = this.plugin.settings.keymapFile.path;
-		if (!filePath)
-			return;
-
-		// Not public API
-		// @ts-expect-error: not-typed
-		this.app.showInFolder(filePath);
-	}
-}

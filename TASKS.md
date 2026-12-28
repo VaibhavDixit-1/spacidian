@@ -4,6 +4,7 @@ Grouped by certainty. Move items up/out as they get decided or done.
 
 ## 1. Verify first (implemented, never built or run)
 
+- [ ] Settings redesign (not type-checked): `npm run build`, then check cards, columns/rows on desktop and phone, keymap file suggester and open button, and that syncing `data.json` applies live.
 The assistant has built and tested this in a copy: `tsc`, `jest` (41 pass) and the production bundle succeed. Not yet tried in a real vault (desktop and Android).
 
 - [ ] Usage ranking (added after that run, not yet type-checked): `usage.json` appears after a run and survives restart; recent commands on top; editor commands hidden when no editor is open.
@@ -27,19 +28,16 @@ The assistant has built and tested this in a copy: `tsc`, `jest` (41 pass) and t
 - [ ] Rename leftovers: `package.json` name/description (`obsidian-spacekeys`), README, settings tab titles ("Spacekeys"), key code finder title, notices.
 - [ ] Update README for the new features (search, lock/persist, group commands, CSS variables, alignment).
 - [ ] Update/add jest tests: `persist` parsing, group `persist`, keymap changes.
-- [ ] Retire the `showInvalid` setting (behavior is now always "hide unavailable").
 - [ ] Credit upstream properly in README/manifest (MIT, keep LICENSE).
 
 ## 3. Likely, needs a quick decision
 
-- [ ] **Settings tab on `SettingGroup`** (one box per group with headings, Obsidian 1.11+ style). Needs `minAppVersion` 1.11.0. Asked, no answer yet.
 - [ ] **`package-lock.json` in `.gitignore`?** Currently ignored (added during a session). Usual advice for a plugin with a build step is to commit it. Unanswered.
 - [ ] Bind `spacidian:search-commands` in the default keymap (which key?).
 - [ ] Debuggability: hiding unavailable commands also hides typos in ids. Maybe log skipped ids to the console on reload, or a "show unavailable" debug toggle.
 
 ## 4. Ideas (low certainty)
 
-- Root/"home" crumb in the key trail to jump to the top.
 - Animate height when moving between groups (currently only collapse/expand animates).
 - Search: match on command id, show plugin name dimmed.
 - Keyboard toggle on iOS (Capacitor can hide but not show; probably skip).

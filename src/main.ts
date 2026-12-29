@@ -5,7 +5,8 @@ import {
 
 import { KeymapGroup, KeymapMacro, KeyPress } from "src/keys";
 import { HotkeysModal, FindCommandModal, HotkeysModalSettings, DEFAULT_HOTKEYSMODAL_SETTINGS, KeycodeGeneratorModal } from "src/modals";
-import { parseKeymapMD, parseKeymapYAML, KeymapParseError, guessKeymapFileFormat } from 'src/keymapfile';
+import { parseKeymapMD, parseKeymapYAML, KeymapParseError, guessKeymapFileFormat, codeBlockRange, makeKeymapMarkdown } from 'src/keymapfile';
+import { editKeymapYAML, BindingChange } from 'src/keymapedit';
 import { getCommandById, getVimState, isInserting } from 'src/obsidian-utils';
 import { SpacekeysSettingTab } from 'src/settings';
 import { assert, UserError, recursiveDefaults, hasPendingVimInput } from 'src/util';
@@ -490,6 +491,44 @@ export default class SpacekeysPlugin extends Plugin {
 			const details = e instanceof KeymapParseError ? e.message : null;
 			throw new UserError('Parse error', {details, context: e});
 		}
+	}
+
+	/**
+	 * Add, change or delete one binding in the keymap file, creating the file if none is set.
+	 */
+	async saveBinding(change: BindingChange): Promise<void> {
+		let path = this.settings.keymapFile.path;
+		const create = !path;
+		const extend = create || this.settings.keymapFile.extend;
+		const base = extend && getBuiltinKeymap('default') || undefined;
+
+		if (!path) {
+			path = 'spacidian-keymap.md';
+			for (let i = 2; this.app.vault.getAbstractFileByPath(path); i++)
+				path = `spacidian-keymap-${i}.md`;
+			await this.app.vault.create(path, makeKeymapMarkdown(editKeymapYAML('items: {}', change, base)));
+			this.settings.keymapFile = {path, extend};
+			await this.saveSettings();
+			new Notice('Spacidian: created keymap file ' + path);
+
+		} else {
+			const file = this.app.vault.getFileByPath(path);
+			if (!file)
+				throw new Error('keymap file not found');
+			const markdown = guessKeymapFileFormat(path) === 'markdown';
+
+			await this.app.vault.process(file, contents => {
+				if (!markdown)
+					return editKeymapYAML(contents, change, base);
+				const range = codeBlockRange(contents);
+				if (!range)
+					throw new Error('no code block in keymap file');
+				const yaml = editKeymapYAML(contents.substring(...range), change, base);
+				return contents.substring(0, range[0]) + '\n' + yaml.replace(/^\n+/, '') + contents.substring(range[1]);
+			});
+		}
+
+		await this.tryLoadKeymap({notifySuccess: false});
 	}
 
 	/**

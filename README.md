@@ -16,6 +16,7 @@ The keymap is customizable and can include any command that can be assigned a tr
 ## What's different from Spacekeys
 
 - **Command search** built into the panel, showing native hotkeys and leader sequences for every command.
+- **Edit bindings** from the panel or from command search, without opening the keymap file.
 - **Lock / persist**: keep the panel open after running a command.
 - **One Obsidian command per top-level group**, so any group can get its own hotkey.
 - **Macros**: one key sequence (or hotkey) runs several commands in order.
@@ -89,6 +90,16 @@ Custom keymaps live in a YAML file in your vault. In the plugin settings, under 
 You can also use a Markdown file with the YAML inside a fenced code block (the pencil button does this for `.md` paths), which makes editing inside Obsidian easier.
 
 The file is reloaded automatically when it changes, showing a short notice if it's invalid. Run `Spacidian: Reload keymap` to see the detailed error.
+
+
+### Editing from the panel
+
+Use the pencil button in the panel's bar, or <kbd>Ctrl</kbd>+<kbd>E</kbd> (unless your keymap binds it there).
+
+- **Add**: in search mode, select a command and press it. Enter the keys (`wh` and `w h` both work; named keys like `spc`, `tab`, `c-x` are separated by spaces) and an optional label.
+- **Change or delete**: in the key panels, press it, then press the key of the entry. Groups open as usual; press it again inside a group to edit the group itself.
+
+Changes are written to your keymap file, keeping comments (spacing may be normalized). If no file is set, `spacidian-keymap.md` is created, extending the default keymap. Moving a top-level group or a macro makes Obsidian forget its hotkey.
 
 
 ### Format

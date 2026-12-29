@@ -11,7 +11,7 @@ keymap file (YAML or Markdown)  --keymapfile.ts-->  KeymapGroup tree (keys.ts)
 Obsidian command / leader key  -->  HotkeysModal (modals.ts)  -->  run command / open file
 ```
 
-- The built-in default (`include/keymaps/default.yml`) is bundled into `main.js` (~5 KB of ~56 KB; judged not worth avoiding). A user keymap can replace it or extend it.
+- The built-in default (`include/keymaps/default.yml`) is bundled into `main.js` (~5 KB of ~163 KB; judged not worth avoiding). A user keymap can replace it or extend it.
 - A keymap is a tree: `KeymapGroup` (has `children: {key, item}[]`, `description`, `persist`), `KeymapCommand` (command id), `KeymapFile` (file to open), `KeymapMacro` (several commands). All item types carry `persist`.
 
 ## Commands exposed to Obsidian
@@ -43,6 +43,10 @@ Same modal, switched in place (no second modal, no close/open, no delay).
 ## Macros
 
 `KeymapMacro` (keys.ts) holds `command_ids`, optional `delay`. Parsed from a `commands` list in keymapfile.ts. `registerGroupCommands` (main.ts) registers each macro as an Obsidian command `macro-<encoded keys>` and records its full id in `plugin.macroIds`. The leader panel runs a macro through that command (`execCommand`), so `repeat-last`, search mode and native hotkeys all work. `runMacro` checks that every step exists first, then runs the steps with `delay` between them (default `modal.execDelay`), stopping if `executeCommand` returns false. A `macroRunning` flag blocks overlap and recursion.
+
+## Editing bindings
+
+`editmodal.ts` is one form for add, change and delete; `keymapedit.ts` (`editKeymapYAML`) does the file change and `main.ts` `saveBinding` writes it. It edits the parsed `yaml` document rather than re-serializing the tree, so comments survive. With an extended default keymap, removing or moving a default entry writes `null` at the old keys. The result is parsed before it's written. The `yaml` library adds ~105 KB to `main.js`; accepted for safe edits of a hand-written file.
 
 ## Activate on space
 

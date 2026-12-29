@@ -3,6 +3,7 @@ import { App, Command, Notice, FuzzySuggestModal, KeymapContext, MarkdownView, M
 import { KeyPress, KeymapItem, KeymapCommand, KeymapGroup, KeymapFile, KeymapMacro } from "src/keys";
 import { addModalTitle, findFileByName, getCommandById, getCommandHotkeys, listAvailableCommands, listCommands, openFile } from 'src/obsidian-utils';
 import { unparseKey } from './keymapfile';
+import { EditBindingModal } from './editmodal';
 
 import type SpacekeysPlugin from './main';
 
@@ -85,11 +86,15 @@ export class HotkeysModal extends Modal {
 	statusEl: HTMLElement;
 	lockEl: HTMLElement;
 	kbEl: HTMLElement | null = null;
+	editEl: HTMLElement;
 
 	keySequence: Array<KeyPress>;
 
 	// Runtime lock: when true, modal stays open after executing a command
 	private locked: boolean;
+
+	// Edit mode: choosing an entry opens it in the editor instead of running it
+	private editing = false;
 
 	private isOpen: boolean;
 	private isCollapsed: boolean;
@@ -146,6 +151,11 @@ export class HotkeysModal extends Modal {
 			setIcon(this.kbEl, 'keyboard');
 			this.kbEl.addEventListener('click', () => this.toggleKeyboard());
 		}
+
+		this.editEl = barEl.createDiv({cls: 'spacekeys-modal-btn spacekeys-modal-edit'});
+		this.editEl.setAttribute('aria-label', 'Edit bindings (Ctrl+E)');
+		this.editEl.addEventListener('click', () => this.edit());
+		setIcon(this.editEl, 'pencil');
 
 		this.lockEl = barEl.createDiv({cls: 'spacekeys-modal-btn spacekeys-modal-lock'});
 		this.lockEl.setAttribute('aria-label', 'Lock (\\)');
@@ -280,6 +290,58 @@ export class HotkeysModal extends Modal {
 		setIcon(this.lockEl, this.locked ? 'lock' : 'lock-open');
 	}
 
+	/* ----------------------------------------- Edit ------------------------------------------ */
+
+	/**
+	 * Search: edit the selected command's binding. Panel: enter edit mode; used again inside a
+	 * group, edit that group.
+	 */
+	private edit() {
+		if (this.searchMode) {
+			const command = this.results[this.selected];
+			if (command)
+				this.openEditor(null, command.id);
+
+		} else if (!this.editing) {
+			this.setEditing(true);
+
+		} else if (this.keySequence.length > 0) {
+			this.openEditor([...this.prefix(), ...this.keySequence]);
+
+		} else {
+			this.setEditing(false);
+		}
+	}
+
+	private setEditing(status: boolean) {
+		this.editing = status;
+		this.editEl.toggleClass('spacekeys-btn-active', status);
+		if (status) {
+			this.clearExpandTimer();
+			this.setCollapsed(false);
+		}
+		this.update();
+	}
+
+	private isEditKey(evt: KeyboardEvent, key: string | null | undefined): boolean {
+		return evt.ctrlKey && !evt.altKey && !evt.metaKey && key?.toLowerCase() === 'e';
+	}
+
+	/** Keys leading to the group this panel was opened at. */
+	private prefix(): KeyPress[] {
+		let prefix: KeyPress[] = [];
+		this.plugin.keymap.walk((item, keys) => {
+			if (item === this.rootGroup)
+				prefix = keys;
+		});
+		return prefix;
+	}
+
+	private openEditor(keys: KeyPress[] | null, commandId?: string) {
+		this.close();
+		new EditBindingModal(this.plugin, keys, commandId).open();
+	}
+
 	/* --------------------------------------- Expand/collapse -------------------------------------- */
 
 	/**
@@ -352,8 +414,15 @@ export class HotkeysModal extends Modal {
 			return;
 		}
 
+		// Unless the keymap binds it here
+		if (this.isEditKey(evt, ctx.key) && this.commands.find([...this.keySequence, KeyPress.fromEvent(evt)]) === null) {
+			this.edit();
+			evt.preventDefault();
+			return;
+		}
+
 		// (Re)set expand timer
-		if (this.settings.delay > 0)
+		if (this.settings.delay > 0 && !this.editing)
 			this.setExpandTimer();
 
 		// Backspace goes back one key, unless the keymap binds it here
@@ -386,6 +455,15 @@ export class HotkeysModal extends Modal {
 	 */
 	update() {
 		const item = this.commands.find(this.keySequence);
+
+		if (this.editing && !(item instanceof KeymapGroup)) {
+			// Nothing bound here: stay where we were
+			if (item === null)
+				this.keySequence.pop();
+			else
+				this.openEditor([...this.prefix(), ...this.keySequence]);
+			return;
+		}
 
 		// Single command or macro, run it. A macro runs through its own registered command.
 		if (item instanceof KeymapCommand || item instanceof KeymapMacro) {
@@ -471,7 +549,8 @@ export class HotkeysModal extends Modal {
 		const frag = document.createDocumentFragment();
 
 		if (this.keySequence.length == 0) {
-			frag.createEl('span', {cls: 'spacekeys-trail-empty', text: '<waiting on input>'});
+			const text = this.editing ? '<press a key to edit>' : '<waiting on input>';
+			frag.createEl('span', {cls: 'spacekeys-trail-empty', text});
 		} else {
 			// Blank crumb for the root panel, so it can be reached without a keyboard
 			const root = frag.createEl('span', {
@@ -516,6 +595,12 @@ export class HotkeysModal extends Modal {
 			const command = child.item instanceof KeymapCommand
 				? getCommandById(this.app, child.item.command_id)
 				: null;
+
+			// Edit mode shows everything, so broken entries can be fixed
+			if (this.editing) {
+				suggestions.push({ key: child.key, item: child.item, command });
+				continue;
+			}
 
 			// Hide commands that aren't registered on this platform or can't run right now
 			if (child.item instanceof KeymapCommand && (command === null || !available.has(command.id)))
@@ -663,6 +748,8 @@ export class HotkeysModal extends Modal {
 	 */
 	private enterSearch() {
 		this.searchMode = true;
+		this.editing = false;
+		this.editEl.removeClass('spacekeys-btn-active');
 		this.containerEl.addClass('spacekeys-search-mode');
 		this.clearExpandTimer();
 		this.setCollapsed(false);
@@ -722,7 +809,9 @@ export class HotkeysModal extends Modal {
 		const key = ctx.key ?? evt.key;
 		const ctrl = evt.ctrlKey && !evt.altKey && !evt.metaKey;
 
-		if (key === 'ArrowDown' || (ctrl && (key === 'n' || key === 'j')))
+		if (this.isEditKey(evt, key))
+			this.edit();
+		else if (key === 'ArrowDown' || (ctrl && (key === 'n' || key === 'j')))
 			this.moveSelection(1);
 		else if (key === 'ArrowUp' || (ctrl && (key === 'p' || key === 'k')))
 			this.moveSelection(-1);

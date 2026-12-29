@@ -10,6 +10,7 @@
 	- Requires Obsidian 1.11.0.
 - Renamed to Spacidian (id `spacidian`). Keymap entries must use `spacidian:repeat-last` instead of `spacekeys:repeat-last`.
 - New features:
+	- Edit bindings from the panel (pencil button or `Ctrl+E`): bind the selected search result to a key sequence, or change/delete an existing entry. Writes the keymap file, keeping comments; creates one extending the default if none is set.
 	- Command search ranks by use: recent commands first, and a small score boost for frequent and recent ones while typing. Run counts are kept in `usage.json` in the plugin folder.
 	- Command search and the key panels hide commands that can't run in the current context.
 	- Command search, built into the panel (command `spacidian:search-commands`, bindable in the keymap). Switches in place with no delay. Shows native Obsidian hotkeys and leader key sequences next to each command.

@@ -390,6 +390,15 @@ export function parseKeymapMD(lines: string, extend?: KeymapGroup): KeymapGroup 
  * Find (first) fenced code block in Markdown text and return its contents.
  */
 function findCodeBlock(lines: string): string | null {
+	const range = codeBlockRange(lines);
+	return range ? lines.substring(...range) : null;
+}
+
+
+/**
+ * Start and end of the contents of the first fenced code block.
+ */
+export function codeBlockRange(lines: string): [number, number] | null {
 	const matches = lines.matchAll(/^```.*$/mg);
 	let begin: number | null = null;
 
@@ -400,7 +409,7 @@ function findCodeBlock(lines: string): string | null {
 			begin = match.index + match[0].length;
 		else
 			// Second match
-			return lines.substring(begin, match.index);
+			return [begin, match.index];
 	}
 
 	return null;

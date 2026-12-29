@@ -33,6 +33,7 @@ says when it hasn't run something.
 
 - `src/main.ts`: plugin class, commands, keymap loading/watching, macros, activate on space.
 - `src/modals.ts`: `HotkeysModal` (the panel, key mode + search mode), `FindCommandModal`, `KeycodeGeneratorModal`.
+- `src/keymapedit.ts`: change one binding in keymap YAML, keeping comments. `src/editmodal.ts`: the edit form.
 - `src/appearance.ts`: appearance classes/variables on `<body>` (also styles core palettes), mobile keyboard height.
 - `src/settings.ts`: settings tab.
 - `src/usage.ts`: command run counts (`usage.json`) for search ranking.
